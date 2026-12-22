@@ -21,12 +21,25 @@
   <link rel="apple-touch-icon" id="apple-touch-icon-link" href="./icon-192.png?v=3" />
 
   <!-- CSS aplikasi (Tailwind hasil build + font Inter lokal). Sumber: tailwind/input.css -->
-  <link rel="stylesheet" href="./assets/css/app.css?v=13" />
+  <link rel="stylesheet" href="./assets/css/app.css?v=16" />
   <!-- SheetJS (xlsx) v0.20.3 untuk baca & ekspor Excel/CSV (lokal) -->
   <script src="./assets/vendor/xlsx.full.min.js"></script>
   <!-- PDF.js v3.11.174 untuk ekstraksi koordinat PDF 100% lokal di browser -->
   <script src="./assets/vendor/pdf.min.js"></script>
   <style>
+    /* Cetak daftar Perbaikan Data: sembunyikan seluruh aplikasi, tampilkan #print-area saja */
+    @media print {
+      body.printing-perbaikan > *:not(#print-area) { display: none !important; }
+      body.printing-perbaikan #print-area { display: block !important; }
+      body.printing-perbaikan { background: #fff !important; }
+      #print-area td { height: 11mm; }
+      #print-area .print-sign { margin-top: 14px; font-size: 10pt; display: flex; gap: 48px; }
+      #print-area { font-family: 'Inter', Arial, sans-serif; color: #0f172a; }
+      #print-area table { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+      #print-area th, #print-area td { border: 1px solid #94a3b8; padding: 5px 6px; text-align: left; vertical-align: top; }
+      #print-area th { background: #f1f5f9; }
+      @page { size: A4 landscape; margin: 12mm; }
+    }
     .wa-wallpaper {
       background-color: #efeae2;
       background-image: radial-gradient(#d5cec2 1px, transparent 1px);
@@ -698,6 +711,28 @@
       <!-- SECTION 2: STATISTIK RINGKAS & TOOLBAR AKSI -->
       <section data-tour="report" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
         <div class="flex flex-col gap-4">
+          <!-- Penghitung pesan & pengingat jeda: kirim bertahap agar nomor WA unit tidak dibatasi -->
+          <div id="pacing-card" class="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl border px-3 sm:px-3.5 py-2.5 bg-gradient-to-r transition-colors from-pegadaian-50 to-white border-pegadaian-200">
+            <div class="flex items-center gap-3 flex-1 min-w-0 basis-full sm:basis-0">
+              <span id="pacing-icon" class="w-9 h-9 rounded-xl grid place-items-center shrink-0 text-white bg-pegadaian-600"></span>
+              <div class="shrink-0">
+                <div class="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Sesi ini</div>
+                <div class="text-lg font-bold leading-none whitespace-nowrap mt-0.5"><span id="pacing-count" class="text-pegadaian-800">0</span><span id="pacing-of" class="text-[13px] font-semibold text-slate-400"> / 20</span></div>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div id="pacing-bar" class="flex gap-[3px] h-[7px]"></div>
+                <div id="pacing-hint" class="text-[11.5px] text-slate-600 mt-1.5 leading-snug"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+              <span id="pacing-daily" class="text-[11px] font-semibold text-pegadaian-800 bg-pegadaian-100 rounded-full px-2.5 py-1 whitespace-nowrap">Hari ini: 0 terkirim</span>
+              <button type="button" data-onclick="openPacingSettings()" title="Atur jumlah pesan sebelum jeda dan lama jeda" class="ml-auto inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 whitespace-nowrap cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" /></svg>
+                Atur jeda
+              </button>
+            </div>
+          </div>
+
           <!-- Kartu Statistik (selalu satu baris penuh agar tidak terjepit toolbar di desktop) -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full">
             <div class="bg-slate-50 border border-slate-200/70 rounded-xl px-3.5 py-2">
@@ -712,10 +747,11 @@
               <div class="text-[11px] font-medium text-blue-700">Sudah Checklist</div>
               <div id="stat-sent" class="text-lg font-bold text-blue-700">0</div>
             </div>
-            <div class="bg-amber-50 border border-amber-200/70 rounded-xl px-3.5 py-2">
+            <button type="button" data-onclick="openPerbaikanPanel()" title="Buka Perbaikan Data" class="text-left bg-amber-50 hover:bg-amber-100/70 border border-amber-200/70 hover:border-amber-300 rounded-xl px-3.5 py-2 cursor-pointer transition">
               <div class="text-[11px] font-medium text-amber-700">Nomor Bermasalah</div>
               <div id="stat-invalid" class="text-lg font-bold text-amber-700">0</div>
-            </div>
+              <div class="text-[10.5px] font-semibold text-amber-700/90 -mt-0.5">Perbaiki data &rarr;</div>
+            </button>
           </div>
 
           <!-- Filter & Tombol Ekspor -->
@@ -726,7 +762,7 @@
                 id="search-input"
                 data-oninput="renderTable()"
                 placeholder="Cari nama / no. surat / HP..."
-                class="w-full sm:w-48 text-xs pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-pegadaian-500 focus:bg-white"
+                class="w-full sm:w-40 text-xs pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-pegadaian-500 focus:bg-white"
               />
               <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -774,13 +810,25 @@
 
             <button
               type="button"
+              id="btn-open-perbaikan"
+              data-onclick="openPerbaikanPanel()"
+              title="Daftar nasabah yang nomornya perlu diperbaiki saat datang ke outlet"
+              class="relative inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer whitespace-nowrap"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085" /></svg>
+              Perbaikan Data
+              <span id="perbaikan-badge" class="hidden ml-0.5 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold grid place-items-center">0</span>
+            </button>
+
+            <button
+              type="button"
               data-onclick="exportExcelBlast()"
               class="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-pegadaian-600 hover:bg-pegadaian-700 px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer"
             >
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
-              Ekspor Excel (.xlsx)
+              Ekspor Excel
             </button>
           </div>
         </div>
@@ -896,7 +944,7 @@
               target="_blank"
               rel="noopener noreferrer"
               data-onclick="handlePreviewSendClick(event)"
-              class="flex-1 py-2.5 px-3 text-xs font-semibold text-white bg-pegadaian-600 hover:bg-pegadaian-700 rounded-xl shadow-sm text-center transition"
+              class="pacing-send flex-1 py-2.5 px-3 text-xs font-semibold text-white bg-pegadaian-600 hover:bg-pegadaian-700 rounded-xl shadow-sm text-center transition"
             >
               Kirim via WhatsApp
             </a>
@@ -914,7 +962,7 @@
         <img src="./icon-192.png?v=3" alt="" class="w-10 h-10 rounded-xl" />
         <div class="text-left leading-tight">
           <div class="text-sm font-bold text-slate-800">Pegadaian WA Reminder</div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Versi 15 · diperbarui 17 Des 2026</div>
+          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 16</span> · diperbarui 22 Des 2026</div>
         </div>
       </div>
       <div class="flex items-center justify-center gap-2 text-[11px] font-semibold">
@@ -932,7 +980,8 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>Keamanan Data</button>
         <a href="https://github.com/fazadh-space/wa-reminder-pegadaian#readme" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-pegadaian-700">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>Petunjuk</a>
-        <!-- Tombol "Beri Masukan" menyusul di versi berikutnya (menunggu link Google Form) -->
+        <button type="button" data-onclick="openFeedbackModal()" class="inline-flex items-center gap-1.5 text-pegadaian-800 bg-pegadaian-50 border border-pegadaian-200 hover:bg-pegadaian-100 rounded-full px-3 py-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>Beri Masukan</button>
       </nav>
     </div>
     <div class="border-t border-slate-100">
@@ -942,6 +991,95 @@
       </div>
     </div>
   </footer>
+
+  <!-- MODAL BERI MASUKAN (membuka Google Form yang sudah terisi sebagian) -->
+  <div id="feedback-modal" data-onclick="if (event.target === this) closeFeedbackModal()" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-white shadow-2xl w-full sm:max-w-[460px] rounded-t-3xl sm:rounded-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
+      <div class="h-1.5 w-12 bg-slate-300 rounded-full mx-auto mt-2 sm:hidden"></div>
+      <div class="px-6 pt-5 pb-2 flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-xl bg-pegadaian-700 text-white grid place-items-center shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg></span>
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Beri Masukan</h3>
+            <p class="text-xs text-slate-500">Bantu kami membuat aplikasi ini lebih baik · ±1 menit</p>
+          </div>
+        </div>
+        <button type="button" data-onclick="closeFeedbackModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center font-bold cursor-pointer shrink-0">✕</button>
+      </div>
+      <div class="px-6 pb-5">
+        <div class="text-[13px] font-semibold text-slate-700 mt-3">Seberapa membantu aplikasi ini untuk pekerjaan Anda?</div>
+        <div class="flex items-center gap-1 mt-2">
+            <button type="button" class="feedback-star text-slate-200 hover:scale-110 transition cursor-pointer" data-onclick="setFeedbackRating(1)" aria-label="1 bintang"><svg class="w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><path d="M11.48 3.5a.56.56 0 011.04 0l2.13 5.11c.08.2.27.33.48.35l5.52.44c.5.04.7.66.32.99l-4.2 3.6a.56.56 0 00-.18.56l1.28 5.39a.56.56 0 01-.84.61l-4.73-2.89a.56.56 0 00-.59 0l-4.73 2.89a.56.56 0 01-.84-.61l1.28-5.39a.56.56 0 00-.18-.56l-4.2-3.6a.56.56 0 01.32-.99l5.52-.44c.21-.02.4-.15.48-.35l2.13-5.11z" /></svg></button>
+            <button type="button" class="feedback-star text-slate-200 hover:scale-110 transition cursor-pointer" data-onclick="setFeedbackRating(2)" aria-label="2 bintang"><svg class="w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><path d="M11.48 3.5a.56.56 0 011.04 0l2.13 5.11c.08.2.27.33.48.35l5.52.44c.5.04.7.66.32.99l-4.2 3.6a.56.56 0 00-.18.56l1.28 5.39a.56.56 0 01-.84.61l-4.73-2.89a.56.56 0 00-.59 0l-4.73 2.89a.56.56 0 01-.84-.61l1.28-5.39a.56.56 0 00-.18-.56l-4.2-3.6a.56.56 0 01.32-.99l5.52-.44c.21-.02.4-.15.48-.35l2.13-5.11z" /></svg></button>
+            <button type="button" class="feedback-star text-slate-200 hover:scale-110 transition cursor-pointer" data-onclick="setFeedbackRating(3)" aria-label="3 bintang"><svg class="w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><path d="M11.48 3.5a.56.56 0 011.04 0l2.13 5.11c.08.2.27.33.48.35l5.52.44c.5.04.7.66.32.99l-4.2 3.6a.56.56 0 00-.18.56l1.28 5.39a.56.56 0 01-.84.61l-4.73-2.89a.56.56 0 00-.59 0l-4.73 2.89a.56.56 0 01-.84-.61l1.28-5.39a.56.56 0 00-.18-.56l-4.2-3.6a.56.56 0 01.32-.99l5.52-.44c.21-.02.4-.15.48-.35l2.13-5.11z" /></svg></button>
+            <button type="button" class="feedback-star text-slate-200 hover:scale-110 transition cursor-pointer" data-onclick="setFeedbackRating(4)" aria-label="4 bintang"><svg class="w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><path d="M11.48 3.5a.56.56 0 011.04 0l2.13 5.11c.08.2.27.33.48.35l5.52.44c.5.04.7.66.32.99l-4.2 3.6a.56.56 0 00-.18.56l1.28 5.39a.56.56 0 01-.84.61l-4.73-2.89a.56.56 0 00-.59 0l-4.73 2.89a.56.56 0 01-.84-.61l1.28-5.39a.56.56 0 00-.18-.56l-4.2-3.6a.56.56 0 01.32-.99l5.52-.44c.21-.02.4-.15.48-.35l2.13-5.11z" /></svg></button>
+            <button type="button" class="feedback-star text-slate-200 hover:scale-110 transition cursor-pointer" data-onclick="setFeedbackRating(5)" aria-label="5 bintang"><svg class="w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><path d="M11.48 3.5a.56.56 0 011.04 0l2.13 5.11c.08.2.27.33.48.35l5.52.44c.5.04.7.66.32.99l-4.2 3.6a.56.56 0 00-.18.56l1.28 5.39a.56.56 0 01-.84.61l-4.73-2.89a.56.56 0 00-.59 0l-4.73 2.89a.56.56 0 01-.84-.61l1.28-5.39a.56.56 0 00-.18-.56l-4.2-3.6a.56.56 0 01.32-.99l5.52-.44c.21-.02.4-.15.48-.35l2.13-5.11z" /></svg></button>
+          <span id="feedback-rating-label" class="ml-2 text-[12.5px] font-semibold text-amber-600"></span>
+        </div>
+        <div class="text-[13px] font-semibold text-slate-700 mt-4">Jenis masukan</div>
+        <div class="flex flex-wrap gap-2 mt-2">
+            <button type="button" class="feedback-type text-[12.5px] font-semibold rounded-xl px-3 py-2 border bg-white text-slate-600 border-slate-200 hover:border-pegadaian-300 cursor-pointer" data-type="Ada kendala" data-onclick="setFeedbackType(this.dataset.type)">Ada kendala</button>
+            <button type="button" class="feedback-type text-[12.5px] font-semibold rounded-xl px-3 py-2 border bg-white text-slate-600 border-slate-200 hover:border-pegadaian-300 cursor-pointer" data-type="Usul fitur" data-onclick="setFeedbackType(this.dataset.type)">Usul fitur</button>
+            <button type="button" class="feedback-type text-[12.5px] font-semibold rounded-xl px-3 py-2 border bg-white text-slate-600 border-slate-200 hover:border-pegadaian-300 cursor-pointer" data-type="Tampilan" data-onclick="setFeedbackType(this.dataset.type)">Tampilan</button>
+            <button type="button" class="feedback-type text-[12.5px] font-semibold rounded-xl px-3 py-2 border bg-white text-slate-600 border-slate-200 hover:border-pegadaian-300 cursor-pointer" data-type="Lainnya" data-onclick="setFeedbackType(this.dataset.type)">Lainnya</button>
+        </div>
+        <div class="mt-4 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-[12px] text-slate-600">
+          <div class="font-semibold text-slate-700 mb-1">Terisi otomatis di formulir</div>
+          <div class="flex flex-wrap gap-x-4 gap-y-1"><span>Perangkat: <b id="feedback-device" class="text-slate-800">-</b></span><span>Versi: <b id="feedback-version" class="text-slate-800">-</b></span></div>
+        </div>
+        <div class="mt-3 flex gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[12px] text-amber-800">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>
+          <span>Jangan menulis data nasabah (nama, nomor HP, No. Surat, nominal) di formulir.</span>
+        </div>
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 mt-5">
+          <button type="button" data-onclick="closeFeedbackModal()" class="text-[13px] font-semibold text-slate-600 px-4 py-2.5 rounded-xl border border-slate-200 sm:border-transparent hover:bg-slate-50 cursor-pointer">Batal</button>
+          <button type="button" id="btn-feedback-continue" data-onclick="openFeedbackForm()" disabled class="inline-flex items-center justify-center gap-1.5 text-[13px] font-bold text-white bg-pegadaian-700 hover:bg-pegadaian-800 disabled:bg-slate-300 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl shadow-sm cursor-pointer">
+            Lanjut ke formulir
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
+          </button>
+        </div>
+        <div id="feedback-hint" class="text-[11px] text-slate-400 mt-2 text-center sm:text-right">Pilih bintang dan jenis masukan dulu.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL PERBAIKAN DATA (desktop: dari kanan, HP: dari bawah) -->
+  <div id="perbaikan-panel" data-onclick="if (event.target === this) closePerbaikanPanel()" class="hidden fixed inset-0 z-50 bg-slate-900/45 flex items-end sm:items-stretch sm:justify-end">
+    <div class="w-full sm:w-[560px] h-[93%] sm:h-full bg-white rounded-t-3xl sm:rounded-none shadow-2xl flex flex-col overflow-hidden">
+      <div class="h-1.5 w-12 bg-slate-300 rounded-full mx-auto mt-2 sm:hidden shrink-0"></div>
+      <div class="px-5 pt-4 sm:pt-5 pb-3 border-b border-slate-100 shrink-0">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 grid place-items-center shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085" /></svg></span>
+            <div>
+              <h3 class="text-[16px] font-bold text-slate-800">Perbaikan Data Nasabah</h3>
+              <p class="text-[12px] text-slate-500 leading-snug">Nomor yang tidak bisa dikirimi WA. Perbaiki saat nasabah datang ke outlet.</p>
+            </div>
+          </div>
+          <button type="button" data-onclick="closePerbaikanPanel()" aria-label="Tutup" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center font-bold cursor-pointer shrink-0">✕</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-4">
+          <div class="rounded-xl border border-slate-200 px-3 py-2"><div class="text-[10.5px] text-slate-500">Perlu diperbaiki</div><div id="pd-stat-open" class="text-lg font-bold text-slate-800">0</div></div>
+          <div class="rounded-xl border border-pegadaian-200 bg-pegadaian-50/50 px-3 py-2"><div class="text-[10.5px] text-slate-500">Sudah diperbarui</div><div id="pd-stat-done" class="text-lg font-bold text-pegadaian-700">0</div></div>
+          <div class="rounded-xl border border-slate-200 px-3 py-2"><div class="text-[10.5px] text-slate-500">Belum di Passion</div><div id="pd-stat-passion" class="text-lg font-bold text-amber-700">0</div></div>
+        </div>
+        <label class="flex items-center gap-2 mt-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:ring-2 focus-within:ring-pegadaian-500 focus-within:bg-white">
+          <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input id="pd-search" type="search" data-oninput="renderPerbaikanPanel()" placeholder="Cari nama atau No. Surat…" class="flex-1 min-w-0 bg-transparent text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none" />
+        </label>
+        <div id="pd-chips" class="flex gap-1.5 mt-3 overflow-x-auto pb-0.5"></div>
+      </div>
+      <div id="pd-list" class="flex-1 overflow-y-auto"></div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0">
+        <span class="hidden sm:block text-[11px] text-slate-400 mr-auto">Tersimpan di perangkat ini saja</span>
+        <button type="button" data-onclick="printPerbaikanList()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-xl px-3.5 py-2 cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>Cetak untuk loket</button>
+        <button type="button" data-onclick="exportPerbaikanExcel()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-white bg-pegadaian-600 hover:bg-pegadaian-700 rounded-xl px-3.5 py-2 cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>Ekspor Excel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Area cetak daftar perbaikan (hanya tampil saat mencetak) -->
+  <div id="print-area" class="hidden"></div>
 
   <!-- MODAL KEAMANAN DATA DI PERANGKAT -->
   <div id="security-modal" data-onclick="if (event.target === this) closeSecurityModal()" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -991,9 +1129,133 @@
           </label>
         </div>
         <div class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div class="text-[11.5px] text-slate-500 leading-snug sm:max-w-[16rem]">Template pesan, nama unit, pengaturan, dan tanda &ldquo;Tidak ada WA&rdquo; tidak ikut terhapus.</div>
+          <div class="text-[11.5px] text-slate-500 leading-snug sm:max-w-[16rem]">Template pesan, nama unit, pengaturan, tanda &ldquo;Tidak ada WA&rdquo;, dan catatan Perbaikan Data tidak ikut terhapus.</div>
           <button type="button" id="btn-wipe-customer-data" data-onclick="wipeCustomerDataConfirm()" class="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl px-3.5 py-2 whitespace-nowrap cursor-pointer">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg><span>Hapus data nasabah sekarang</span></button>
+        </div>
+        <div class="py-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-800 grid place-items-center shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085" /></svg></span>
+            <div><div class="text-[13.5px] font-semibold text-slate-800">Catatan Perbaikan Data</div>
+              <div class="text-[12px] text-slate-500 leading-snug"><span id="sec-perbaikan-summary">-</span> Terhapus otomatis: 30 hari setelah diperbarui di Passion, 90 hari bila belum.</div></div>
+          </div>
+          <button type="button" id="btn-wipe-perbaikan" data-onclick="wipePerbaikanConfirm()" class="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl px-3.5 py-2 whitespace-nowrap cursor-pointer shrink-0"><span>Hapus semua catatan perbaikan</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JENDELA JEDA PENGIRIMAN (muncul setelah sejumlah pesan terkirim berturut-turut) -->
+  <div id="pacing-pause-modal" data-onclick="if (event.target === this) closePacingPauseModal()" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="pacing-pause-title">
+    <div class="bg-white shadow-2xl w-full sm:max-w-[440px] rounded-t-3xl sm:rounded-3xl overflow-hidden max-h-[94vh] overflow-y-auto">
+      <div id="pacing-pause-top" class="relative px-6 pt-6 pb-5 text-center bg-gradient-to-br from-amber-100 to-amber-200">
+        <button type="button" data-onclick="closePacingPauseModal()" aria-label="Tutup" class="absolute top-3 right-3 w-8 h-8 rounded-lg text-amber-900/60 hover:text-amber-900 hover:bg-white/50 grid place-items-center font-bold cursor-pointer">✕</button>
+        <div id="pacing-pause-emoji" class="text-[40px] leading-none" aria-hidden="true">☕</div>
+        <h3 id="pacing-pause-title" class="text-xl font-bold text-amber-900 mt-2">Waktunya jeda sebentar</h3>
+        <p id="pacing-pause-sub" class="text-[13.5px] text-amber-800 mt-1 leading-snug"></p>
+      </div>
+      <div class="px-6 pt-5 pb-5">
+        <div id="pacing-ring" class="w-[132px] h-[132px] rounded-full mx-auto grid place-items-center bg-amber-200">
+          <div class="w-[108px] h-[108px] rounded-full bg-white grid place-items-center text-center">
+            <div>
+              <div id="pacing-ring-time" class="text-[28px] font-bold text-slate-800 tabular-nums leading-none">10:00</div>
+              <div id="pacing-ring-label" class="text-[11px] text-slate-500 mt-1.5">sisa jeda</div>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-4">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl py-2 text-center"><div id="pacing-stat-session" class="text-[17px] font-bold text-slate-800">0</div><div id="pacing-stat-session-label" class="text-[11px] text-slate-500">sesi ini</div></div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl py-2 text-center"><div id="pacing-stat-day" class="text-[17px] font-bold text-slate-800">0</div><div class="text-[11px] text-slate-500">hari ini</div></div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl py-2 text-center"><div id="pacing-stat-queue" class="text-[17px] font-bold text-slate-800">0</div><div class="text-[11px] text-slate-500">sisa antrean</div></div>
+        </div>
+        <div id="pacing-pause-tip" class="mt-3.5 flex gap-2 rounded-xl bg-pegadaian-50 border border-pegadaian-200 px-3 py-2.5 text-[12.5px] text-slate-700 leading-snug">
+          <span aria-hidden="true">💡</span>
+          <span>Sambil menunggu, cek balasan nasabah di WhatsApp atau buka <b>Perbaikan Data</b>. Pesan yang dibalas nasabah tidak ikut dihitung dalam batas WhatsApp.</span>
+        </div>
+        <div id="pacing-pause-pending" class="hidden mt-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-900 leading-snug"></div>
+        <div class="flex gap-2 mt-4">
+          <button type="button" id="pacing-btn-skip" data-onclick="pacingSkipPause()" class="flex-1 text-[14px] font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl py-2.5 cursor-pointer">Tetap kirim</button>
+          <button type="button" id="pacing-btn-remind" data-onclick="pacingRemindLater()" class="flex-1 text-[14px] font-bold text-white bg-pegadaian-600 hover:bg-pegadaian-700 rounded-xl py-2.5 shadow-sm cursor-pointer">Ingatkan saat selesai</button>
+          <button type="button" id="pacing-btn-done" data-onclick="closePacingPauseModal()" class="hidden flex-1 text-[14px] font-bold text-white bg-pegadaian-600 hover:bg-pegadaian-700 rounded-xl py-2.5 shadow-sm cursor-pointer">Lanjut mengirim</button>
+        </div>
+        <div class="text-[11px] text-slate-400 text-center mt-2.5">Angka jeda adalah saran, bukan batas resmi WhatsApp. <button type="button" data-onclick="openPacingSettingsFromPause()" class="font-semibold text-pegadaian-700 hover:underline cursor-pointer">Atur jeda</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PENGATURAN JEDA PENGIRIMAN -->
+  <div id="pacing-settings-modal" data-onclick="if (event.target === this) closePacingSettings()" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden my-auto">
+      <div class="px-5 sm:px-6 pt-5 pb-1 flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-xl bg-pegadaian-700 text-white grid place-items-center shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" /></svg></span>
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Atur jeda pengiriman</h3>
+            <p class="text-xs text-slate-500">Kirim bertahap agar nomor WA unit tidak dibatasi.</p>
+          </div>
+        </div>
+        <button type="button" data-onclick="closePacingSettings()" aria-label="Tutup" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center font-bold cursor-pointer shrink-0">✕</button>
+      </div>
+      <div class="px-5 sm:px-6">
+        <div class="flex items-start gap-3 py-3.5 border-b border-slate-100">
+          <div class="flex-1 min-w-0">
+            <div class="text-[13.5px] font-semibold text-slate-800">Pengingat jeda</div>
+            <div class="text-[12px] text-slate-500 mt-0.5 leading-snug">Tampilkan pengingat setelah sejumlah pesan terkirim berturut-turut.</div>
+          </div>
+          <label class="relative inline-flex shrink-0 cursor-pointer mt-0.5">
+            <input type="checkbox" id="pacing-set-enabled" data-onchange="updatePacingSetting('enabled')" class="sr-only peer" />
+            <span class="w-10 h-6 rounded-full bg-slate-300 peer-checked:bg-pegadaian-600 transition"></span>
+            <span class="pointer-events-none absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition peer-checked:translate-x-4"></span>
+          </label>
+        </div>
+        <div id="pacing-set-every-row" class="flex items-center gap-3 py-3.5 border-b border-slate-100 transition-opacity">
+          <div class="flex-1 min-w-0">
+            <div class="text-[13.5px] font-semibold text-slate-800">Jeda setiap</div>
+            <div class="text-[12px] text-slate-500 mt-0.5 leading-snug">Jumlah pesan sebelum jeda.</div>
+          </div>
+          <select id="pacing-set-every" data-onchange="updatePacingSetting('every')" class="text-xs font-semibold border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-pegadaian-500 cursor-pointer shrink-0 disabled:cursor-not-allowed">
+            <option value="10">10 pesan</option>
+            <option value="15">15 pesan</option>
+            <option value="20">20 pesan</option>
+            <option value="25">25 pesan</option>
+            <option value="30">30 pesan</option>
+            <option value="40">40 pesan</option>
+            <option value="50">50 pesan</option>
+          </select>
+        </div>
+        <div id="pacing-set-pause-row" class="flex items-center gap-3 py-3.5 border-b border-slate-100 transition-opacity">
+          <div class="flex-1 min-w-0">
+            <div class="text-[13.5px] font-semibold text-slate-800">Lama jeda</div>
+            <div class="text-[12px] text-slate-500 mt-0.5 leading-snug">Hitung mundur sebelum lanjut mengirim.</div>
+          </div>
+          <select id="pacing-set-pause" data-onchange="updatePacingSetting('pause')" class="text-xs font-semibold border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-pegadaian-500 cursor-pointer shrink-0 disabled:cursor-not-allowed">
+            <option value="5">5 menit</option>
+            <option value="10">10 menit</option>
+            <option value="15">15 menit</option>
+            <option value="20">20 menit</option>
+            <option value="30">30 menit</option>
+          </select>
+        </div>
+        <div class="flex items-start gap-3 py-3.5 border-b border-slate-100">
+          <div class="flex-1 min-w-0">
+            <div class="text-[13.5px] font-semibold text-slate-800">Penghitung harian</div>
+            <div class="text-[12px] text-slate-500 mt-0.5 leading-snug">Tampilkan jumlah pesan terkirim hari ini. Direset otomatis setiap pukul 00.00.</div>
+          </div>
+          <label class="relative inline-flex shrink-0 cursor-pointer mt-0.5">
+            <input type="checkbox" id="pacing-set-daily" data-onchange="updatePacingSetting('daily')" class="sr-only peer" />
+            <span class="w-10 h-6 rounded-full bg-slate-300 peer-checked:bg-pegadaian-600 transition"></span>
+            <span class="pointer-events-none absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition peer-checked:translate-x-4"></span>
+          </label>
+        </div>
+        <div class="flex items-center gap-3 py-3.5">
+          <div class="flex-1 min-w-0">
+            <div class="text-[13.5px] font-semibold text-slate-800">Sesi saat ini</div>
+            <div id="pacing-set-session" class="text-[12px] text-slate-500 mt-0.5 leading-snug">-</div>
+          </div>
+          <button type="button" id="btn-pacing-reset" data-onclick="pacingResetSession()" class="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg px-3 py-1.5 whitespace-nowrap cursor-pointer shrink-0">Mulai sesi baru</button>
+        </div>
+        <div class="mb-5 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-[11.5px] text-slate-600 leading-snug">
+          WhatsApp tidak mengumumkan batas pasti. Pengaturan ini membantu mengirim bertahap agar nomor unit tidak dibatasi. Sesi baru dimulai otomatis bila tidak ada pesan terkirim selama lama jeda. Semua hitungan tersimpan di perangkat ini saja, tanpa data nasabah.
         </div>
       </div>
     </div>
@@ -1178,7 +1440,7 @@
   </div>
 
   <!-- JAVASCRIPT APPLICATION LOGIC (dipisah ke file agar bisa memakai Content-Security-Policy ketat) -->
-  <script src="./assets/js/app.js?v=15"></script>
+  <script src="./assets/js/app.js?v=16"></script>
   <!-- Tur panduan (dibuat lokal, tanpa library luar) -->
   <div id="tour-root" class="tour-hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title">
     <div id="tour-blocker"></div>

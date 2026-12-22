@@ -9,3 +9,7 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Pengingat jeda pengiriman: selama jeda, tombol kirim meredup.
+   Tombol tetap bisa diklik untuk membuka jendela jeda dan memilih "Tetap kirim". */
+body.pacing-paused .pacing-send { opacity: .45; filter: grayscale(1); }

@@ -255,6 +255,10 @@ async function initPwaSupport() {
     if (e.key === 'Escape') {
       closeInstallModal();
       closeSecurityModal();
+      closeFeedbackModal();
+      closePerbaikanPanel();
+      closePacingSettings();
+      if (!document.getElementById('pacing-pause-modal')?.classList.contains('hidden')) closePacingPauseModal();
       document.getElementById('update-whatsnew')?.classList.add('hidden');
     }
   });
@@ -1077,6 +1081,630 @@ function saveSentToStorage() {
   scheduleSaveWorkspace(['main']);
 }
 
+// ==================== PERBAIKAN DATA NASABAH ====================
+// Catatan nasabah yang nomornya tidak bisa dikirimi WA, untuk diperbaiki saat nasabah datang ke outlet.
+// Disimpan di IndexedDB (bagian 'perbaikan') dan HANYA berisi data seperlunya:
+// nama, No. Surat, produk, tanggal jatuh tempo, nomor lama, alasan, nomor baru, dan status Passion.
+// Tidak disimpan: alamat, uang pinjaman/taksiran/sewa modal, barang jaminan, isi pesan.
+const PERBAIKAN_KEEP_PASSION_DAYS = 30;  // sudah diperbarui di Passion -> hapus setelah 30 hari
+const PERBAIKAN_KEEP_OPEN_DAYS = 90;     // belum diperbarui di Passion -> hapus setelah 90 hari
+const PERBAIKAN_CATEGORIES = [
+  { key: 'semua', label: 'Semua' },
+  { key: 'nowa', label: 'Tidak ada WA' },
+  { key: 'bukanhp', label: 'Bukan HP' },
+  { key: 'invalid', label: 'Tidak valid' },
+  { key: 'kosong', label: 'Kosong' },
+  { key: 'selesai', label: 'Selesai' }
+];
+const perbaikanStore = { records: {} };
+const perbaikanUi = { filter: 'semua', editingId: null, error: '' };
+let perbaikanSaveTimer = null;
+let wipePerbaikanPending = false;
+let wipePerbaikanTimer = null;
+
+function savePerbaikanStore() {
+  if (perbaikanSaveTimer) clearTimeout(perbaikanSaveTimer);
+  perbaikanSaveTimer = setTimeout(() => {
+    AppStorage.saveSection('perbaikan', { records: perbaikanStore.records })
+      .catch(err => console.error('Gagal menyimpan catatan perbaikan:', err));
+  }, 250);
+}
+
+function currentSourceSig() {
+  return `${state.sourceLabel || ''}|${state.rawRows.length}`;
+}
+
+function perbaikanCategory(reason) {
+  const r = String(reason || '').toLowerCase();
+  if (r.startsWith('tidak terdaftar wa') || r === 'tidak ada wa') return 'nowa';
+  if (r.includes('telp rumah') || r.includes('bukan hp')) return 'bukanhp';
+  if (r.includes('kosong')) return 'kosong';
+  return 'invalid';
+}
+
+function perbaikanReasonLabel(reason) {
+  const r = String(reason || '');
+  return r.toLowerCase().startsWith('tidak terdaftar wa') ? 'Tidak ada WA' : r;
+}
+
+function getGroupSuratList(grp) {
+  return grp.credits.map(c => String(c.noSbg || '').trim()).filter(s => s && s !== '-');
+}
+
+function perbaikanIdForGroup(grp) {
+  const list = getGroupSuratList(grp);
+  if (list.length) return list[0];
+  return `${String(grp.nama).toUpperCase().replace(/\s+/g, ' ').trim()}|${grp.jtFormatted}`;
+}
+
+function findPerbaikanRecord(grp) {
+  const recs = perbaikanStore.records;
+  const direct = recs[perbaikanIdForGroup(grp)];
+  if (direct) return direct;
+  const list = getGroupSuratList(grp);
+  if (!list.length) return null;
+  return Object.values(recs).find(r => (r.suratList || []).some(s => list.includes(s))) || null;
+}
+
+// Dipanggil di recomputeAndRender sebelum nomor aktif dipilih.
+// Mengembalikan true bila nomor baru dari catatan harus dipakai (memaksa nomor pertama).
+function applyPerbaikanToGroup(grp) {
+  grp.perbaikanNote = null;
+  if (isSimulationGroup(grp)) return false;
+  const rec = findPerbaikanRecord(grp);
+  if (!rec || rec.status !== 'updated' || !rec.newPhoneWa) return false;
+
+  const reportWas = grp.phones.map(p => p.wa);
+  const sameReport = rec.savedOnSource === currentSourceSig();
+  rec.passionMismatch = false;
+
+  if (reportWas.includes(rec.newPhoneWa)) {
+    // Laporan sudah memuat nomor baru (Passion sudah diperbarui)
+    if (!sameReport) rec.reportSyncedAt = rec.reportSyncedAt || Date.now();
+    const idx = reportWas.indexOf(rec.newPhoneWa);
+    if (idx > 0) grp.phones.unshift(grp.phones.splice(idx, 1)[0]);
+    return idx > 0;
+  }
+
+  let useNew = false;
+  if (!rec.passion || sameReport) {
+    useNew = true;
+    grp.perbaikanNote = { tone: 'ok', text: `Nomor baru dari Perbaikan Data (${formatDateID(new Date(rec.updatedAt))})` };
+  } else {
+    const stillOld = grp.phones.length === 0 || (rec.oldPhoneWa && reportWas.includes(rec.oldPhoneWa));
+    if (stillOld) {
+      useNew = true;
+      rec.passionMismatch = true;
+      grp.perbaikanNote = { tone: 'warn', text: 'Belum sesuai di Passion: laporan masih memuat nomor lama' };
+    }
+    // Jika laporan berisi nomor lain yang baru, Passion dianggap benar -> pakai nomor laporan.
+  }
+  if (useNew) {
+    const newObj = extractPhoneNumbers(rec.newPhone)[0];
+    if (newObj) {
+      grp.phones = [newObj, ...grp.phones.filter(p => p.wa !== newObj.wa)];
+      return true;
+    }
+  }
+  return false;
+}
+
+// Sinkronisasi ditunda sebentar agar hanya memakai hasil akhir (bukan keadaan sementara
+// saat data laporan baru sedang dipindahkan/dipetakan).
+let perbaikanSyncTimer = null;
+function schedulePerbaikanSync() {
+  if (perbaikanSyncTimer) clearTimeout(perbaikanSyncTimer);
+  perbaikanSyncTimer = setTimeout(() => {
+    perbaikanSyncTimer = null;
+    syncPerbaikanFromGroups(state.groupedItems);
+  }, 400);
+}
+
+// Buat/perbarui catatan untuk nomor bermasalah berdasarkan grup yang sedang tampil.
+function syncPerbaikanFromGroups(groups) {
+  const now = Date.now();
+  let changed = false;
+  groups.forEach(grp => {
+    if (isSimulationGroup(grp)) return;
+    const rec = findPerbaikanRecord(grp);
+    if (!grp.isValidMobile) {
+      if (!rec) {
+        const id = perbaikanIdForGroup(grp);
+        perbaikanStore.records[id] = {
+          id,
+          nama: grp.nama,
+          suratList: getGroupSuratList(grp),
+          productLabel: grp.productLabel || '',
+          jt: grp.jtFormatted || '',
+          oldPhone: grp.activePhone ? grp.activePhone.display : '',
+          oldPhoneWa: grp.activePhone ? grp.activePhone.wa : '',
+          reason: grp.phoneProblem || 'Nomor bermasalah',
+          newPhone: '',
+          newPhoneWa: '',
+          passion: false,
+          status: 'open',
+          createdOnSource: currentSourceSig(),
+          createdAt: now,
+          updatedAt: now
+        };
+        changed = true;
+      } else if (rec.status === 'open') {
+        const reason = grp.phoneProblem || rec.reason;
+        const oldPhone = grp.activePhone ? grp.activePhone.display : '';
+        if (reason !== rec.reason || oldPhone !== rec.oldPhone || grp.jtFormatted !== rec.jt) {
+          rec.reason = reason;
+          rec.oldPhone = oldPhone;
+          rec.oldPhoneWa = grp.activePhone ? grp.activePhone.wa : '';
+          rec.jt = grp.jtFormatted || rec.jt;
+          changed = true;
+        }
+      }
+    } else if (rec && rec.status === 'open' && !grp.perbaikanNote && rec.createdOnSource === currentSourceSig()) {
+      // Masih laporan yang sama (mis. tanda "Tidak ada WA" dibatalkan): catatan tidak diperlukan lagi
+      delete perbaikanStore.records[rec.id];
+      changed = true;
+    } else if (rec && rec.status === 'open' && !grp.perbaikanNote) {
+      // Laporan terbaru sudah memuat nomor yang benar -> selesai dengan sendirinya
+      rec.status = 'resolved';
+      rec.newPhone = grp.activePhone ? grp.activePhone.display : '';
+      rec.newPhoneWa = grp.activePhone ? grp.activePhone.wa : '';
+      rec.passion = true;
+      rec.passionAt = now;
+      rec.updatedAt = now;
+      changed = true;
+    }
+  });
+  if (changed) savePerbaikanStore();
+  renderPerbaikanBadge();
+  if (isPerbaikanPanelOpen()) renderPerbaikanPanel();
+}
+
+function purgeExpiredPerbaikan(save = true) {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  let removed = 0;
+  Object.values(perbaikanStore.records).forEach(r => {
+    const expired = r.passion
+      ? now - (r.passionAt || r.updatedAt || r.createdAt) > PERBAIKAN_KEEP_PASSION_DAYS * day
+      : now - (r.createdAt || now) > PERBAIKAN_KEEP_OPEN_DAYS * day;
+    if (expired) {
+      delete perbaikanStore.records[r.id];
+      removed++;
+    }
+  });
+  if (removed && save) savePerbaikanStore();
+  return removed;
+}
+
+function perbaikanCounts() {
+  const all = Object.values(perbaikanStore.records);
+  return {
+    total: all.length,
+    open: all.filter(r => r.status === 'open').length,
+    done: all.filter(r => r.status !== 'open').length,
+    notPassion: all.filter(r => r.status === 'updated' && !r.passion).length
+  };
+}
+
+function renderPerbaikanBadge() {
+  const badge = document.getElementById('perbaikan-badge');
+  if (!badge) return;
+  const n = perbaikanCounts().open;
+  badge.textContent = n > 99 ? '99+' : String(n);
+  badge.classList.toggle('hidden', n === 0);
+}
+
+function isPerbaikanPanelOpen() {
+  const el = document.getElementById('perbaikan-panel');
+  return !!el && !el.classList.contains('hidden');
+}
+
+function openPerbaikanPanel() {
+  purgeExpiredPerbaikan();
+  perbaikanUi.editingId = null;
+  perbaikanUi.error = '';
+  renderPerbaikanPanel();
+  document.getElementById('perbaikan-panel')?.classList.remove('hidden');
+}
+
+function closePerbaikanPanel() {
+  document.getElementById('perbaikan-panel')?.classList.add('hidden');
+  perbaikanUi.editingId = null;
+}
+
+function setPerbaikanFilter(key) {
+  perbaikanUi.filter = PERBAIKAN_CATEGORIES.some(c => c.key === key) ? key : 'semua';
+  renderPerbaikanPanel();
+}
+
+function perbaikanMatches(rec, q) {
+  if (!q) return true;
+  const hay = `${rec.nama} ${(rec.suratList || []).join(' ')} ${rec.id}`.toLowerCase();
+  return q.split(/\s+/).every(tok => hay.includes(tok));
+}
+
+function renderPerbaikanPanel() {
+  const list = document.getElementById('pd-list');
+  if (!list) return;
+  const counts = perbaikanCounts();
+  document.getElementById('pd-stat-open').textContent = counts.open;
+  document.getElementById('pd-stat-done').textContent = counts.done;
+  document.getElementById('pd-stat-passion').textContent = counts.notPassion;
+
+  const all = Object.values(perbaikanStore.records);
+  const catCount = { semua: all.length, selesai: counts.done };
+  all.forEach(r => {
+    if (r.status !== 'open') return;
+    const c = perbaikanCategory(r.reason);
+    catCount[c] = (catCount[c] || 0) + 1;
+  });
+  document.getElementById('pd-chips').innerHTML = PERBAIKAN_CATEGORIES.map(c => {
+    const on = perbaikanUi.filter === c.key;
+    return `<button type="button" data-key="${c.key}" data-onclick="setPerbaikanFilter(this.dataset.key)" class="shrink-0 text-[11.5px] font-semibold rounded-full px-3 py-1 whitespace-nowrap cursor-pointer ${on ? 'bg-pegadaian-700 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-pegadaian-300'}">${c.label} <span class="${on ? 'text-pegadaian-100' : 'text-slate-400'}">${catCount[c.key] || 0}</span></button>`;
+  }).join('');
+
+  const q = (document.getElementById('pd-search')?.value || '').trim().toLowerCase();
+  const rows = all
+    .filter(r => {
+      if (perbaikanUi.filter === 'semua') return true;
+      if (perbaikanUi.filter === 'selesai') return r.status !== 'open';
+      return r.status === 'open' && perbaikanCategory(r.reason) === perbaikanUi.filter;
+    })
+    .filter(r => perbaikanMatches(r, q))
+    .sort((a, b) => {
+      const ao = a.status === 'open' ? 0 : 1;
+      const bo = b.status === 'open' ? 0 : 1;
+      if (ao !== bo) return ao - bo;
+      const ad = parseFlexibleDate(a.jt)?.getTime() || 0;
+      const bd = parseFlexibleDate(b.jt)?.getTime() || 0;
+      return ad - bd || String(a.nama).localeCompare(String(b.nama));
+    });
+
+  if (!rows.length) {
+    list.innerHTML = `<div class="px-6 py-14 text-center text-[13px] text-slate-500">${all.length
+      ? 'Tidak ada catatan yang cocok dengan pencarian/filter.'
+      : 'Belum ada nasabah dengan nomor bermasalah. Catatan dibuat otomatis saat laporan dimuat di Halaman 2.'}</div>`;
+    return;
+  }
+  list.innerHTML = rows.map(renderPerbaikanRow).join('');
+  if (perbaikanUi.editingId) {
+    const input = document.getElementById('pd-new-phone');
+    if (input && document.activeElement !== input) input.focus();
+  }
+}
+
+function perbaikanReasonChip(reason) {
+  const cat = perbaikanCategory(reason);
+  const cls = cat === 'nowa' ? 'bg-rose-50 text-rose-700 border-rose-200'
+    : cat === 'bukanhp' ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : cat === 'kosong' ? 'bg-slate-100 text-slate-600 border-slate-200'
+        : 'bg-orange-50 text-orange-700 border-orange-200';
+  return `<span class="text-[11px] font-semibold border rounded-md px-2 py-0.5 ${cls}">${escapeHtml(perbaikanReasonLabel(reason))}</span>`;
+}
+
+function perbaikanProductChip(label) {
+  const l = String(label || '');
+  if (!l) return '';
+  const cls = /fleksi/i.test(l) ? 'bg-violet-50 text-violet-700 border-violet-200'
+    : /emas/i.test(l) ? 'bg-amber-50 text-amber-700 border-amber-200'
+      : 'bg-sky-50 text-sky-700 border-sky-200';
+  const short = /fleksi/i.test(l) ? 'Fleksi' : /emas/i.test(l) ? 'Emas' : /kca/i.test(l) ? 'KCA' : l;
+  return `<span class="text-[10.5px] font-semibold border rounded px-1.5 ${cls}">${escapeHtml(short)}</span>`;
+}
+
+function renderPerbaikanRow(rec) {
+  const id = escapeHtml(rec.id);
+  const done = rec.status !== 'open';
+  const editing = perbaikanUi.editingId === rec.id;
+  const surat = (rec.suratList && rec.suratList.length) ? rec.suratList.join(', ') : '-';
+  let nomor = `<span class="font-mono text-[12.5px] ${done ? 'line-through text-slate-400' : 'text-slate-700'}">${escapeHtml(rec.oldPhone || '—')}</span>`;
+  if (done && rec.newPhone) nomor += `<span class="font-mono text-[12.5px] text-pegadaian-700 font-semibold">→ ${escapeHtml(rec.newPhone)}</span>`;
+
+  let action = '';
+  if (!editing) {
+    if (rec.status === 'open') {
+      action = `<button type="button" data-id="${id}" data-onclick="startPerbaikanEdit(this.dataset.id)" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-white bg-pegadaian-700 hover:bg-pegadaian-800 rounded-lg px-3 py-2 sm:py-1.5 whitespace-nowrap cursor-pointer">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>Catat nomor baru</button>`;
+    } else {
+      action = `<div class="flex sm:flex-col items-center sm:items-end gap-2">
+        <span class="inline-flex items-center gap-1 text-[11.5px] font-semibold text-pegadaian-700 bg-pegadaian-100 rounded-lg px-2.5 py-1.5 whitespace-nowrap">✓ ${rec.status === 'resolved' ? 'Sudah benar di laporan' : 'Sudah diperbarui'}</span>
+        ${rec.status === 'updated' ? `<button type="button" data-id="${id}" data-onclick="startPerbaikanEdit(this.dataset.id)" class="text-[11.5px] font-semibold text-slate-500 hover:text-pegadaian-700 underline underline-offset-2 cursor-pointer">Ubah</button>` : ''}
+      </div>`;
+    }
+  }
+
+  let passionLine = '';
+  if (rec.status === 'updated' && !editing) {
+    passionLine = `<label class="mt-2 inline-flex items-center gap-2 text-[11.5px] ${rec.passion ? 'text-pegadaian-800' : 'text-amber-800'} cursor-pointer">
+      <input type="checkbox" data-id="${id}" data-onchange="togglePerbaikanPassion(this.dataset.id, this.checked)" ${rec.passion ? 'checked' : ''} class="w-4 h-4 text-pegadaian-600 rounded border-slate-300 focus:ring-pegadaian-500" />
+      ${rec.passion ? 'Sudah diperbarui juga di Passion' : 'Belum diperbarui di Passion — nomor baru dipakai otomatis di laporan berikutnya'}</label>
+      ${rec.passionMismatch ? '<div class="mt-1 text-[11.5px] font-semibold text-rose-600">⚠ Belum sesuai di Passion: laporan terbaru masih memuat nomor lama</div>' : ''}`;
+  }
+
+  let editForm = '';
+  if (editing) {
+    editForm = `<div class="mt-3 rounded-xl border border-pegadaian-200 bg-pegadaian-50/60 p-3">
+      <label for="pd-new-phone" class="block text-[11.5px] font-semibold text-pegadaian-800 mb-1.5">Nomor HP baru (dari nasabah di loket)</label>
+      <div class="flex gap-2">
+        <input id="pd-new-phone" type="tel" inputmode="tel" autocomplete="off" value="${escapeHtml(rec.newPhone || '')}" placeholder="08xx-xxxx-xxxx" class="flex-1 min-w-0 bg-white border-2 border-pegadaian-500 rounded-lg px-3 py-2 font-mono text-[13px] text-slate-800 focus:outline-none" />
+        <button type="button" data-onclick="cancelPerbaikanEdit()" class="text-[12px] font-semibold text-slate-600 px-2.5 cursor-pointer">Batal</button>
+        <button type="button" data-id="${id}" data-onclick="savePerbaikanEdit(this.dataset.id)" class="text-[12px] font-bold text-white bg-pegadaian-700 hover:bg-pegadaian-800 rounded-lg px-3.5 cursor-pointer">Simpan</button>
+      </div>
+      ${perbaikanUi.error ? `<div class="mt-1.5 text-[11.5px] font-semibold text-rose-600">${escapeHtml(perbaikanUi.error)}</div>` : ''}
+      <label class="flex items-center gap-2 mt-2 text-[11.5px] text-slate-600 cursor-pointer">
+        <input id="pd-passion" type="checkbox" ${rec.passion ? 'checked' : ''} class="w-4 h-4 text-pegadaian-600 rounded border-slate-300 focus:ring-pegadaian-500" />
+        Sudah diperbarui juga di Passion</label>
+    </div>`;
+  }
+
+  return `<div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 ${done ? 'bg-pegadaian-50/40' : ''}">
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
+      <div class="min-w-0">
+        <div class="font-semibold text-[13.5px] text-slate-800 ${done ? 'line-through decoration-slate-400' : ''}">${escapeHtml(rec.nama)}</div>
+        <div class="flex items-center gap-1.5 mt-0.5 flex-wrap"><span class="font-mono text-[11px] text-slate-500">${escapeHtml(surat)}</span>${perbaikanProductChip(rec.productLabel)}${rec.jt ? `<span class="text-[11px] text-slate-400">· JT ${escapeHtml(rec.jt)}</span>` : ''}</div>
+        <div class="flex items-center gap-2 mt-1.5 flex-wrap">${nomor}${perbaikanReasonChip(rec.reason)}</div>
+        ${passionLine}
+      </div>
+      ${action ? `<div class="shrink-0 sm:pt-0.5">${action}</div>` : ''}
+    </div>${editForm}</div>`;
+}
+
+function startPerbaikanEdit(id) {
+  if (!perbaikanStore.records[id]) return;
+  perbaikanUi.editingId = id;
+  perbaikanUi.error = '';
+  renderPerbaikanPanel();
+}
+
+function cancelPerbaikanEdit() {
+  perbaikanUi.editingId = null;
+  perbaikanUi.error = '';
+  renderPerbaikanPanel();
+}
+
+function savePerbaikanEdit(id) {
+  const rec = perbaikanStore.records[id];
+  if (!rec) return;
+  const raw = document.getElementById('pd-new-phone')?.value || '';
+  const passion = !!document.getElementById('pd-passion')?.checked;
+  const digits = raw.replace(/\D/g, '');
+  const info = digits.length >= 7 ? classifyIndonesianPhone(digits) : null;
+  if (!info || info.issue) {
+    perbaikanUi.error = !digits ? 'Isi nomor HP baru dulu.' : `Nomor belum benar: ${info ? info.issue : 'terlalu pendek'}.`;
+    renderPerbaikanPanel();
+    const input = document.getElementById('pd-new-phone');
+    if (input) input.value = raw;
+    return;
+  }
+  if (state.noWaMap[info.wa]) {
+    perbaikanUi.error = 'Nomor ini sebelumnya ditandai "Tidak ada WA". Pastikan nomornya benar.';
+    renderPerbaikanPanel();
+    const input = document.getElementById('pd-new-phone');
+    if (input) input.value = raw;
+    return;
+  }
+  const now = Date.now();
+  rec.newPhone = '0' + info.local;
+  rec.newPhoneWa = info.wa;
+  rec.status = 'updated';
+  if (passion && !rec.passion) rec.passionAt = now;
+  rec.passion = passion;
+  if (!passion) rec.passionAt = null;
+  rec.passionMismatch = false;
+  rec.savedOnSource = currentSourceSig();
+  rec.updatedAt = now;
+  perbaikanUi.editingId = null;
+  perbaikanUi.error = '';
+  savePerbaikanStore();
+  recomputeAndRender();
+  renderPerbaikanPanel();
+  showToast(`Nomor baru ${rec.newPhone} disimpan untuk ${rec.nama}.`);
+}
+
+function togglePerbaikanPassion(id, checked) {
+  const rec = perbaikanStore.records[id];
+  if (!rec) return;
+  rec.passion = !!checked;
+  rec.passionAt = checked ? Date.now() : null;
+  if (!checked) rec.passionMismatch = false;
+  rec.updatedAt = Date.now();
+  savePerbaikanStore();
+  recomputeAndRender();
+  renderPerbaikanPanel();
+}
+
+function perbaikanRowsForExport(onlyOpen) {
+  return Object.values(perbaikanStore.records)
+    .filter(r => !onlyOpen || r.status === 'open')
+    .sort((a, b) => (parseFlexibleDate(a.jt)?.getTime() || 0) - (parseFlexibleDate(b.jt)?.getTime() || 0));
+}
+
+function exportPerbaikanExcel() {
+  if (typeof XLSX === 'undefined') {
+    showToast('Library Excel belum siap.', 'error');
+    return;
+  }
+  const rows = perbaikanRowsForExport(false);
+  if (!rows.length) {
+    showToast('Belum ada catatan perbaikan untuk diekspor.', 'info');
+    return;
+  }
+  const statusText = r => r.status === 'open' ? 'Perlu diperbaiki' : r.status === 'resolved' ? 'Sudah benar di laporan' : 'Sudah diperbarui';
+  const matrix = [['No', 'Nama Nasabah', 'No. Surat', 'Produk', 'Jatuh Tempo', 'Nomor Lama', 'Masalah', 'Nomor Baru', 'Status', 'Sudah di Passion', 'Dicatat', 'Diperbarui']];
+  rows.forEach((r, i) => matrix.push([
+    i + 1, r.nama, (r.suratList || []).join(', '), r.productLabel || '', r.jt || '', r.oldPhone || '',
+    perbaikanReasonLabel(r.reason), r.newPhone || '', statusText(r),
+    r.status === 'open' ? '' : (r.passion ? 'Ya' : 'Belum'),
+    r.createdAt ? formatDateID(new Date(r.createdAt)) : '', r.status === 'open' ? '' : formatDateID(new Date(r.updatedAt))
+  ]));
+  const ws = XLSX.utils.aoa_to_sheet(matrix);
+  ws['!cols'] = [5, 24, 18, 20, 12, 15, 30, 15, 22, 15, 11, 11].map(wch => ({ wch }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Perbaikan Data');
+  XLSX.writeFile(wb, `Perbaikan_Data_Nasabah_${formatDateID(new Date())}.xlsx`);
+  showToast('Daftar Perbaikan Data diekspor ke Excel.');
+}
+
+function printPerbaikanList() {
+  const rows = perbaikanRowsForExport(true);
+  if (!rows.length) {
+    showToast('Tidak ada nasabah yang perlu diperbaiki untuk dicetak.', 'info');
+    return;
+  }
+  const unit = document.getElementById('input-cabang')?.value.trim() || 'Pegadaian';
+  const area = document.getElementById('print-area');
+  area.innerHTML = `<h1 style="font-size:16pt;margin:0 0 2px">Daftar Perbaikan Data Nasabah</h1>
+    <div style="font-size:10pt;color:#475569;margin-bottom:10px">${escapeHtml(unit)} · dicetak ${formatDateID(new Date())} · ${rows.length} nasabah · Mohon minta nomor HP/WA terbaru saat nasabah datang.</div>
+    <table><thead><tr><th style="width:4%">No</th><th style="width:18%">Nama</th><th style="width:16%">No. Surat</th><th style="width:8%">Produk</th><th style="width:9%">Jatuh Tempo</th><th style="width:12%">Nomor Lama</th><th style="width:13%">Masalah</th><th style="width:14%">Nomor HP Baru</th><th style="width:6%">Paraf</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.nama)}</td><td>${escapeHtml((r.suratList || []).join(', '))}</td><td>${escapeHtml(r.productLabel || '')}</td><td>${escapeHtml(r.jt || '')}</td><td>${escapeHtml(r.oldPhone || '-')}</td><td>${escapeHtml(perbaikanReasonLabel(r.reason))}</td><td></td><td></td></tr>`).join('')}</tbody></table>
+    <div class="print-sign"><span>Petugas: ______________________</span><span>Tanggal input ke Passion: ______________</span></div>`;
+  document.body.classList.add('printing-perbaikan');
+  const cleanup = () => {
+    document.body.classList.remove('printing-perbaikan');
+    area.innerHTML = '';
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  setTimeout(() => { if (document.body.classList.contains('printing-perbaikan')) cleanup(); }, 60000);
+}
+
+function resetWipePerbaikanButton() {
+  wipePerbaikanPending = false;
+  if (wipePerbaikanTimer) clearTimeout(wipePerbaikanTimer);
+  const btn = document.getElementById('btn-wipe-perbaikan');
+  if (!btn) return;
+  btn.querySelector('span').textContent = 'Hapus semua catatan perbaikan';
+  btn.classList.remove('bg-rose-600', 'text-white', 'hover:bg-rose-700');
+  btn.classList.add('bg-rose-50', 'text-rose-700', 'hover:bg-rose-100');
+}
+
+function wipePerbaikanConfirm() {
+  const btn = document.getElementById('btn-wipe-perbaikan');
+  if (!wipePerbaikanPending) {
+    wipePerbaikanPending = true;
+    if (btn) {
+      btn.querySelector('span').textContent = 'Klik lagi untuk menghapus';
+      btn.classList.remove('bg-rose-50', 'text-rose-700', 'hover:bg-rose-100');
+      btn.classList.add('bg-rose-600', 'text-white', 'hover:bg-rose-700');
+    }
+    if (wipePerbaikanTimer) clearTimeout(wipePerbaikanTimer);
+    wipePerbaikanTimer = setTimeout(resetWipePerbaikanButton, 3500);
+    return;
+  }
+  resetWipePerbaikanButton();
+  perbaikanStore.records = {};
+  savePerbaikanStore();
+  recomputeAndRender();
+  renderSecuritySummary();
+  showToast('Semua catatan Perbaikan Data telah dihapus.');
+}
+
+// ==================== BERI MASUKAN (GOOGLE FORM) ====================
+// Aplikasi tidak mengirim data apa pun sendiri: hanya membuka Google Form di tab baru
+// dengan rating, jenis masukan, perangkat, dan versi yang sudah terisi.
+const FEEDBACK_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdycHEm_OupS9kJqGHE9iy46DfMBEqQmqVKd73IgSE97YdRJg/viewform';
+const FEEDBACK_ENTRY = {
+  rating: 'entry.289432326',
+  type: 'entry.635148333',
+  device: 'entry.778084917',
+  version: 'entry.1932155031'
+};
+const FEEDBACK_RATING_LABELS = ['', 'Tidak membantu', 'Kurang membantu', 'Cukup membantu', 'Membantu', 'Sangat membantu'];
+const FEEDBACK_TYPES = ['Ada kendala', 'Usul fitur', 'Tampilan', 'Lainnya'];
+const feedbackState = { rating: 0, type: '' };
+
+function detectFeedbackDevice() {
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return 'HP Android';
+  if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'iPhone';
+  return 'Komputer/Laptop';
+}
+
+function getAppVersionLabel() {
+  const txt = document.getElementById('app-version-text')?.textContent || '';
+  const m = txt.match(/(\d+)/);
+  return m ? `v${m[1]}` : '';
+}
+
+function renderFeedbackModal() {
+  document.querySelectorAll('.feedback-star').forEach((btn, i) => {
+    const on = i < feedbackState.rating;
+    btn.classList.toggle('text-amber-400', on);
+    btn.classList.toggle('text-slate-200', !on);
+  });
+  const label = document.getElementById('feedback-rating-label');
+  if (label) label.textContent = FEEDBACK_RATING_LABELS[feedbackState.rating] || '';
+  document.querySelectorAll('.feedback-type').forEach(btn => {
+    const on = btn.dataset.type === feedbackState.type;
+    btn.classList.toggle('bg-pegadaian-700', on);
+    btn.classList.toggle('text-white', on);
+    btn.classList.toggle('border-pegadaian-700', on);
+    btn.classList.toggle('bg-white', !on);
+    btn.classList.toggle('text-slate-600', !on);
+    btn.classList.toggle('border-slate-200', !on);
+  });
+  const ready = feedbackState.rating > 0 && !!feedbackState.type;
+  const cont = document.getElementById('btn-feedback-continue');
+  if (cont) cont.disabled = !ready;
+  const hint = document.getElementById('feedback-hint');
+  if (hint) hint.textContent = ready
+    ? 'Google Form terbuka di tab baru; jawaban masuk ke rekap admin.'
+    : 'Pilih bintang dan jenis masukan dulu.';
+}
+
+function openFeedbackModal() {
+  feedbackState.rating = 0;
+  feedbackState.type = '';
+  const dev = document.getElementById('feedback-device');
+  if (dev) dev.textContent = detectFeedbackDevice();
+  const ver = document.getElementById('feedback-version');
+  if (ver) ver.textContent = getAppVersionLabel() || '-';
+  renderFeedbackModal();
+  document.getElementById('feedback-modal')?.classList.remove('hidden');
+}
+
+function closeFeedbackModal() {
+  document.getElementById('feedback-modal')?.classList.add('hidden');
+}
+
+function setFeedbackRating(n) {
+  const v = Number(n);
+  feedbackState.rating = (v >= 1 && v <= 5) ? v : 0;
+  renderFeedbackModal();
+}
+
+function setFeedbackType(t) {
+  feedbackState.type = FEEDBACK_TYPES.includes(t) ? t : '';
+  renderFeedbackModal();
+}
+
+function buildFeedbackUrl() {
+  const params = new URLSearchParams({ usp: 'pp_url' });
+  params.set(FEEDBACK_ENTRY.rating, String(feedbackState.rating));
+  params.set(FEEDBACK_ENTRY.type, feedbackState.type);
+  params.set(FEEDBACK_ENTRY.device, detectFeedbackDevice());
+  const version = getAppVersionLabel();
+  if (version) params.set(FEEDBACK_ENTRY.version, version);
+  return `${FEEDBACK_FORM_URL}?${params.toString()}`;
+}
+
+function openFeedbackForm() {
+  if (!(feedbackState.rating > 0 && feedbackState.type)) return;
+  const url = buildFeedbackUrl();
+  // Pakai tautan sementara (bukan window.open) agar tab baru tidak diblokir dan
+  // halaman aplikasi tetap terbuka; rel=noopener mencegah formulir mengakses aplikasi.
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  closeFeedbackModal();
+  showToast('Formulir masukan dibuka di tab baru. Terima kasih!');
+}
+
 // ==================== KEAMANAN DATA DI PERANGKAT ====================
 // Pengaturan disimpan di IndexedDB (bagian 'security'), terpisah dari data nasabah.
 const SECURITY_DEFAULTS = { autoDeleteDays: 30, remindClear: true, lastActiveAt: 0 };
@@ -1137,6 +1765,11 @@ function renderSecuritySummary() {
     txt += ` Terakhir dibuka ${formatDateID(d)} pukul ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}.`;
   }
   el.textContent = txt;
+  const pd = document.getElementById('sec-perbaikan-summary');
+  if (pd) {
+    const c = perbaikanCounts();
+    pd.textContent = c.total ? `${c.total} catatan (${c.open} perlu diperbaiki).` : 'Belum ada catatan.';
+  }
 }
 
 function openSecurityModal() {
@@ -1146,6 +1779,7 @@ function openSecurityModal() {
   if (sel) sel.value = String(AUTO_DELETE_CHOICES.includes(days) ? days : SECURITY_DEFAULTS.autoDeleteDays);
   if (chk) chk.checked = !!securitySettings.remindClear;
   resetWipeConfirmButton();
+  resetWipePerbaikanButton();
   renderSecuritySummary();
   document.getElementById('security-modal')?.classList.remove('hidden');
 }
@@ -1278,6 +1912,455 @@ document.addEventListener('visibilitychange', () => {
   touchLastActive();
 });
 
+// ==================== PENGHITUNG PESAN & PENGINGAT JEDA ====================
+// Membantu petugas mengirim bertahap agar nomor WhatsApp unit tidak dibatasi karena dianggap spam.
+// WhatsApp tidak mengumumkan batas pasti, jadi angka di sini hanya saran dan bisa diatur petugas.
+// Yang dihitung: setiap kali tombol Kirim WA / Kirim Ulang / Kirim via WhatsApp membuka WhatsApp.
+// Data contoh (simulasi) tidak dihitung. Balasan nasabah tidak bisa dibaca aplikasi, jadi tidak dihitung.
+// Disimpan di IndexedDB (bagian 'pacing') dan hanya berisi angka hitungan, tanpa data nasabah.
+const PACING_DEFAULTS = { enabled: true, every: 20, pauseMin: 10, showDaily: true };
+const PACING_EVERY_CHOICES = [10, 15, 20, 25, 30, 40, 50];
+const PACING_PAUSE_CHOICES = [5, 10, 15, 20, 30];
+const PACING_STATE_DEFAULTS = {
+  sessionCount: 0, sessionStartedAt: 0, lastSentAt: 0, dayKey: '', dayCount: 0,
+  pauseUntil: 0, pauseStartedAt: 0, pausedCount: 0, pausedSessionMs: 0
+};
+const PACING_ICON_SEND = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" /></svg>';
+const PACING_ICON_CLOCK = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>';
+let pacingSettings = { ...PACING_DEFAULTS };
+let pacingState = { ...PACING_STATE_DEFAULTS };
+let pacingLoaded = false;
+let pacingTimer = null;
+let pacingPendingKey = null;
+let pacingDoneUnseen = false;
+let pacingBaseTitle = '';
+let pacingCardSig = '';
+
+function pacingTodayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function pacingClock(ts) {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function pacingMmSs(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function pacingDurationText(ms) {
+  const m = Math.round(Math.max(0, ms) / 60000);
+  if (m < 1) return 'kurang dari 1 menit';
+  if (m < 60) return `${m} menit`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h} jam ${r} menit` : `${h} jam`;
+}
+
+function loadPacing(saved) {
+  const s = { ...PACING_DEFAULTS, ...((saved && saved.settings) || {}) };
+  pacingSettings = {
+    enabled: s.enabled !== false,
+    showDaily: s.showDaily !== false,
+    every: PACING_EVERY_CHOICES.includes(Number(s.every)) ? Number(s.every) : PACING_DEFAULTS.every,
+    pauseMin: PACING_PAUSE_CHOICES.includes(Number(s.pauseMin)) ? Number(s.pauseMin) : PACING_DEFAULTS.pauseMin
+  };
+  const st = { ...PACING_STATE_DEFAULTS, ...((saved && saved.state) || {}) };
+  Object.keys(PACING_STATE_DEFAULTS).forEach(k => {
+    st[k] = k === 'dayKey' ? String(st[k] || '') : Math.max(0, Number(st[k]) || 0);
+  });
+  // Jaga-jaga bila jam perangkat berubah: jeda tidak boleh lebih lama dari pengaturan
+  const maxUntil = Date.now() + pacingSettings.pauseMin * 60000;
+  if (st.pauseUntil > maxUntil) st.pauseUntil = maxUntil;
+  pacingState = st;
+  pacingLoaded = true;
+}
+
+function savePacing() {
+  if (!pacingLoaded) return;
+  AppStorage.saveSection('pacing', { settings: { ...pacingSettings }, state: { ...pacingState } })
+    .catch(err => console.error('Gagal menyimpan penghitung pesan:', err));
+}
+
+function isPacingPaused() {
+  return pacingState.pauseUntil > Date.now();
+}
+
+// Merapikan hitungan: ganti hari, jeda yang waktunya sudah habis, atau jeda alami
+// (tidak ada pesan terkirim selama lama jeda). Mengembalikan true bila jeda baru saja selesai.
+function normalizePacingState() {
+  if (!pacingLoaded) return false;
+  const now = Date.now();
+  let changed = false;
+  let pauseEnded = false;
+  const today = pacingTodayKey();
+  if (pacingState.dayKey !== today) {
+    pacingState.dayKey = today;
+    pacingState.dayCount = 0;
+    changed = true;
+  }
+  if (pacingState.pauseUntil && pacingState.pauseUntil <= now) {
+    Object.assign(pacingState, { pauseUntil: 0, pauseStartedAt: 0, sessionCount: 0, sessionStartedAt: 0 });
+    changed = true;
+    pauseEnded = true;
+  } else if (!pacingState.pauseUntil && pacingState.sessionCount && pacingState.lastSentAt &&
+    now - pacingState.lastSentAt >= pacingSettings.pauseMin * 60000) {
+    pacingState.sessionCount = 0;
+    pacingState.sessionStartedAt = 0;
+    changed = true;
+  }
+  if (changed) savePacing();
+  return pauseEnded;
+}
+
+function pacingQueueLeft() {
+  return state.groupedItems.filter(g => g.isValidMobile && !state.sentStatusMap[g.key] && !isDemoGroup(g)).length;
+}
+
+function beginPacingPause(now = Date.now()) {
+  pacingState.pausedCount = pacingState.sessionCount;
+  pacingState.pausedSessionMs = now - (pacingState.sessionStartedAt || now);
+  pacingState.pauseStartedAt = now;
+  pacingState.pauseUntil = now + pacingSettings.pauseMin * 60000;
+  pacingDoneUnseen = false;
+  savePacing();
+  startPacingTimer();
+  updatePacingTitle();
+}
+
+// Dipanggil setiap kali WhatsApp dibuka untuk mengirim pesan (bukan data contoh)
+function recordPacingSend() {
+  if (!pacingLoaded) return;
+  normalizePacingState();
+  const now = Date.now();
+  if (!pacingState.sessionCount) pacingState.sessionStartedAt = now;
+  pacingState.sessionCount += 1;
+  pacingState.dayCount += 1;
+  pacingState.lastSentAt = now;
+  let started = false;
+  if (pacingSettings.enabled && !isPacingPaused() && pacingState.sessionCount >= pacingSettings.every) {
+    beginPacingPause(now);
+    started = true;
+  } else {
+    savePacing();
+  }
+  renderPacingCard();
+  // Bila semua pesan sudah terkirim tidak perlu jendela jeda; kartu tetap menghitung mundur
+  if (started && pacingQueueLeft() > 0) openPacingPauseModal();
+}
+
+function startPacingPauseNow() {
+  if (isPacingPaused()) { openPacingPauseModal(); return; }
+  beginPacingPause();
+  renderPacingCard();
+  openPacingPauseModal();
+}
+
+function endPacingPauseNow() {
+  Object.assign(pacingState, { pauseUntil: 0, pauseStartedAt: 0, sessionCount: 0, sessionStartedAt: 0 });
+  stopPacingTimer();
+  pacingDoneUnseen = false;
+  savePacing();
+  renderPacingCard();
+  updatePacingTitle();
+}
+
+function startPacingTimer() {
+  if (pacingTimer) return;
+  pacingTimer = setInterval(tickPacing, 1000);
+}
+
+function stopPacingTimer() {
+  if (pacingTimer) clearInterval(pacingTimer);
+  pacingTimer = null;
+}
+
+function tickPacing() {
+  const ended = normalizePacingState();
+  if (!isPacingPaused()) stopPacingTimer();
+  renderPacingCard();
+  if (ended) onPacingPauseFinished();
+  else renderPacingPauseModal();
+  if (!document.getElementById('pacing-settings-modal')?.classList.contains('hidden')) renderPacingSettings();
+  updatePacingTitle();
+}
+
+function onPacingPauseFinished() {
+  pacingPendingKey = null;
+  const modal = document.getElementById('pacing-pause-modal');
+  const modalOpen = modal && !modal.classList.contains('hidden');
+  renderPacingPauseModal();
+  if (document.visibilityState === 'hidden') pacingDoneUnseen = true;
+  if (!modalOpen) showToast('Jeda selesai. Silakan lanjut mengirim pesan.', 'info');
+  try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) { /* tidak didukung */ }
+}
+
+// Judul tab ikut menghitung mundur, berguna saat petugas sedang di tab WhatsApp Web
+function updatePacingTitle() {
+  if (!pacingBaseTitle) pacingBaseTitle = document.title;
+  let t = pacingBaseTitle;
+  if (isPacingPaused()) t = `⏳ Jeda ${pacingMmSs(pacingState.pauseUntil - Date.now())} · ${pacingBaseTitle}`;
+  else if (pacingDoneUnseen) t = `✅ Jeda selesai · ${pacingBaseTitle}`;
+  if (document.title !== t) document.title = t;
+}
+
+function renderPacingCard() {
+  const card = document.getElementById('pacing-card');
+  if (!card) return;
+  normalizePacingState();
+  const paused = isPacingPaused();
+  document.body.classList.toggle('pacing-paused', paused);
+  const { enabled, every, pauseMin, showDaily } = pacingSettings;
+  const count = pacingState.sessionCount;
+  const remaining = every - count;
+  const warnAt = Math.max(2, Math.ceil(every * 0.1));
+  let mode = 'ok';
+  if (!enabled) mode = 'off';
+  else if (paused) mode = 'pause';
+  else if (count > 0 && remaining <= warnAt) mode = 'warn';
+
+  const sig = [mode, count, every, pauseMin, showDaily, pacingState.dayCount, pacingState.sessionStartedAt].join('|');
+  if (sig !== pacingCardSig) {
+    pacingCardSig = sig;
+    const CARD = {
+      ok: 'from-pegadaian-50 to-white border-pegadaian-200',
+      warn: 'from-amber-50 to-white border-amber-300',
+      pause: 'from-amber-100 to-amber-50 border-amber-300',
+      off: 'from-slate-50 to-white border-slate-200'
+    };
+    card.className = `flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl border px-3 sm:px-3.5 py-2.5 bg-gradient-to-r transition-colors ${CARD[mode]}`;
+    const icon = document.getElementById('pacing-icon');
+    icon.className = `w-9 h-9 rounded-xl grid place-items-center shrink-0 text-white ${mode === 'ok' ? 'bg-pegadaian-600' : (mode === 'off' ? 'bg-slate-400' : 'bg-amber-500')}`;
+    icon.innerHTML = (mode === 'pause' || mode === 'warn') ? PACING_ICON_CLOCK : PACING_ICON_SEND;
+
+    const countEl = document.getElementById('pacing-count');
+    countEl.textContent = String(count);
+    countEl.className = mode === 'ok' ? 'text-pegadaian-800' : (mode === 'off' ? 'text-slate-700' : 'text-amber-800');
+    document.getElementById('pacing-of').textContent = enabled ? ` / ${every}` : ' pesan';
+
+    const bar = document.getElementById('pacing-bar');
+    bar.classList.toggle('hidden', !enabled);
+    const fill = mode === 'ok' ? 'bg-pegadaian-500' : 'bg-amber-500';
+    if (every <= 30) {
+      bar.innerHTML = Array.from({ length: every }, (_, i) =>
+        `<i class="flex-1 rounded-full ${i < count ? fill : 'bg-slate-200'}"></i>`).join('');
+    } else {
+      const pct = Math.min(100, Math.round(count / every * 100));
+      bar.innerHTML = `<i class="flex-1 rounded-full bg-slate-200 overflow-hidden"><b class="block h-full rounded-full ${fill}" style="width:${pct}%"></b></i>`;
+    }
+
+    let hint;
+    if (!enabled) {
+      hint = 'Pengingat jeda nonaktif · hitungan tetap berjalan.';
+    } else if (paused) {
+      hint = `<b class="text-amber-900">Jeda <span id="pacing-hint-timer" class="tabular-nums">--:--</span></b> lagi · tombol kirim meredup sementara. ` +
+        '<button type="button" data-onclick="openPacingPauseModal()" class="font-semibold text-amber-800 underline underline-offset-2 cursor-pointer">Lihat</button>';
+    } else if (count === 0) {
+      hint = `Jeda singkat disarankan setiap <b class="text-slate-800">${every} pesan</b>.`;
+    } else if (remaining <= 0) {
+      hint = `<b class="text-amber-900">Sudah ${count} pesan</b>, disarankan jeda ${pauseMin} menit. ` +
+        '<button type="button" data-onclick="startPacingPauseNow()" class="font-semibold text-amber-800 underline underline-offset-2 cursor-pointer">Jeda sekarang</button>';
+    } else if (mode === 'warn') {
+      hint = `<b class="text-amber-900">${remaining} pesan lagi</b>, lalu disarankan jeda ${pauseMin} menit.`;
+    } else {
+      hint = `<b class="text-slate-800">${remaining} pesan lagi</b> sebelum jeda singkat · sesi dimulai ${pacingClock(pacingState.sessionStartedAt)}`;
+    }
+    document.getElementById('pacing-hint').innerHTML = hint;
+
+    const daily = document.getElementById('pacing-daily');
+    daily.classList.toggle('hidden', !showDaily);
+    daily.textContent = `Hari ini: ${pacingState.dayCount} terkirim`;
+  }
+  const timer = document.getElementById('pacing-hint-timer');
+  if (timer && paused) timer.textContent = pacingMmSs(pacingState.pauseUntil - Date.now());
+}
+
+function renderPacingPauseModal() {
+  const modal = document.getElementById('pacing-pause-modal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  const paused = isPacingPaused();
+  document.getElementById('pacing-pause-top').className =
+    `relative px-6 pt-6 pb-5 text-center bg-gradient-to-br ${paused ? 'from-amber-100 to-amber-200' : 'from-pegadaian-100 to-pegadaian-200'}`;
+  document.getElementById('pacing-pause-emoji').textContent = paused ? '☕' : '✅';
+  const title = document.getElementById('pacing-pause-title');
+  title.textContent = paused ? 'Waktunya jeda sebentar' : 'Jeda selesai';
+  title.className = `text-xl font-bold mt-2 ${paused ? 'text-amber-900' : 'text-pegadaian-800'}`;
+  const sub = document.getElementById('pacing-pause-sub');
+  sub.className = `text-[13.5px] mt-1 leading-snug ${paused ? 'text-amber-800' : 'text-pegadaian-700'}`;
+  sub.innerHTML = paused
+    ? `<b>${pacingState.pausedCount} pesan</b> terkirim dalam <b>${pacingDurationText(pacingState.pausedSessionMs)}</b>. Memberi jeda membantu nomor WA unit tidak dianggap spam.`
+    : 'Silakan lanjut mengirim. Hitungan sesi dimulai lagi dari 0.';
+
+  const ring = document.getElementById('pacing-ring');
+  const timeEl = document.getElementById('pacing-ring-time');
+  const labelEl = document.getElementById('pacing-ring-label');
+  if (paused) {
+    const left = pacingState.pauseUntil - Date.now();
+    const total = Math.max(1, pacingState.pauseUntil - pacingState.pauseStartedAt);
+    const pct = Math.max(0, Math.min(100, left / total * 100)).toFixed(1);
+    ring.style.background = `conic-gradient(#f59e0b 0 ${pct}%, #fde68a ${pct}% 100%)`;
+    timeEl.textContent = pacingMmSs(left);
+    timeEl.className = 'text-[28px] font-bold text-slate-800 tabular-nums leading-none';
+    labelEl.textContent = 'sisa jeda';
+  } else {
+    ring.style.background = '#22a46d';
+    timeEl.textContent = '✓';
+    timeEl.className = 'text-[36px] font-bold text-pegadaian-600 leading-none';
+    labelEl.textContent = 'selesai';
+  }
+  document.getElementById('pacing-pause-tip').classList.toggle('hidden', !paused);
+  document.getElementById('pacing-stat-session').textContent = String(pacingState.pausedCount);
+  document.getElementById('pacing-stat-session-label').textContent = paused ? 'sesi ini' : 'sesi tadi';
+  document.getElementById('pacing-stat-day').textContent = String(pacingState.dayCount);
+  document.getElementById('pacing-stat-queue').textContent = String(pacingQueueLeft());
+
+  const pending = document.getElementById('pacing-pause-pending');
+  const grp = paused && pacingPendingKey ? state.groupedItems.find(g => g.key === pacingPendingKey) : null;
+  pending.classList.toggle('hidden', !grp);
+  if (grp) pending.innerHTML = `Pesan ke <b>${escapeHtml(grp.nama)}</b> belum dikirim. Pilih <b>Tetap kirim</b> untuk mengirimnya sekarang.`;
+  document.getElementById('pacing-btn-skip').classList.toggle('hidden', !paused);
+  document.getElementById('pacing-btn-remind').classList.toggle('hidden', !paused);
+  document.getElementById('pacing-btn-done').classList.toggle('hidden', paused);
+}
+
+function openPacingPauseModal() {
+  const modal = document.getElementById('pacing-pause-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  renderPacingPauseModal();
+}
+
+function closePacingPauseModal() {
+  document.getElementById('pacing-pause-modal')?.classList.add('hidden');
+  pacingPendingKey = null;
+}
+
+function pacingRemindLater() {
+  closePacingPauseModal();
+  if (isPacingPaused()) showToast(`Oke, Anda akan diingatkan saat jeda selesai (pukul ${pacingClock(pacingState.pauseUntil)}).`, 'info');
+}
+
+// Buka tautan di tab/aplikasi baru tanpa memberi halaman tujuan akses ke aplikasi ini
+function openLinkInNewTab(url) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+function pacingSkipPause() {
+  const key = pacingPendingKey;
+  closePacingPauseModal();
+  endPacingPauseNow();
+  const grp = key ? state.groupedItems.find(g => g.key === key) : null;
+  if (grp && grp.isValidMobile && grp.waUrl) {
+    openLinkInNewTab(grp.waUrl);
+    markSentOnSendClick(grp.key);
+    recordPacingSend();
+    showToast(`Jeda dilewati. Pesan ke ${grp.nama} dibuka di WhatsApp.`, 'info');
+  } else {
+    showToast('Jeda dilewati. Hitungan sesi dimulai lagi dari 0.', 'info');
+  }
+}
+
+function renderPacingSettings() {
+  const { enabled, every, pauseMin, showDaily } = pacingSettings;
+  document.getElementById('pacing-set-enabled').checked = enabled;
+  document.getElementById('pacing-set-daily').checked = showDaily;
+  const everySel = document.getElementById('pacing-set-every');
+  const pauseSel = document.getElementById('pacing-set-pause');
+  everySel.value = String(every);
+  pauseSel.value = String(pauseMin);
+  everySel.disabled = !enabled;
+  pauseSel.disabled = !enabled;
+  document.getElementById('pacing-set-every-row').classList.toggle('opacity-50', !enabled);
+  document.getElementById('pacing-set-pause-row').classList.toggle('opacity-50', !enabled);
+  const paused = isPacingPaused();
+  const count = pacingState.sessionCount;
+  let txt = count ? `${count} pesan sejak pukul ${pacingClock(pacingState.sessionStartedAt)}.` : 'Belum ada pesan di sesi ini.';
+  if (paused) txt += ` Sedang jeda, ${pacingMmSs(pacingState.pauseUntil - Date.now())} lagi.`;
+  document.getElementById('pacing-set-session').textContent = txt;
+  document.getElementById('btn-pacing-reset').disabled = !count && !paused;
+}
+
+function openPacingSettings() {
+  normalizePacingState();
+  renderPacingSettings();
+  document.getElementById('pacing-settings-modal')?.classList.remove('hidden');
+}
+
+function openPacingSettingsFromPause() {
+  closePacingPauseModal();
+  openPacingSettings();
+}
+
+function closePacingSettings() {
+  document.getElementById('pacing-settings-modal')?.classList.add('hidden');
+}
+
+function updatePacingSetting(changed) {
+  const every = Number(document.getElementById('pacing-set-every')?.value);
+  const pauseMin = Number(document.getElementById('pacing-set-pause')?.value);
+  pacingSettings.enabled = !!document.getElementById('pacing-set-enabled')?.checked;
+  pacingSettings.showDaily = !!document.getElementById('pacing-set-daily')?.checked;
+  pacingSettings.every = PACING_EVERY_CHOICES.includes(every) ? every : PACING_DEFAULTS.every;
+  pacingSettings.pauseMin = PACING_PAUSE_CHOICES.includes(pauseMin) ? pauseMin : PACING_DEFAULTS.pauseMin;
+
+  if (!pacingSettings.enabled && isPacingPaused()) {
+    endPacingPauseNow();
+  } else if (changed === 'pause' && isPacingPaused()) {
+    // Lama jeda yang baru langsung berlaku untuk jeda yang sedang berjalan
+    pacingState.pauseUntil = pacingState.pauseStartedAt + pacingSettings.pauseMin * 60000;
+  }
+  savePacing();
+  tickPacing();
+  renderPacingSettings();
+
+  const s = pacingSettings;
+  const msg = {
+    enabled: s.enabled ? `Pengingat jeda aktif: jeda ${s.pauseMin} menit setiap ${s.every} pesan.` : 'Pengingat jeda dinonaktifkan. Hitungan tetap berjalan.',
+    every: `Jeda disarankan setiap ${s.every} pesan.`,
+    pause: `Lama jeda diatur ${s.pauseMin} menit.`,
+    daily: s.showDaily ? 'Penghitung harian ditampilkan.' : 'Penghitung harian disembunyikan.'
+  }[changed];
+  if (msg) showToast(msg, 'info');
+}
+
+function pacingResetSession() {
+  endPacingPauseNow();
+  renderPacingSettings();
+  showToast('Sesi baru dimulai. Hitungan sesi kembali ke 0.', 'info');
+}
+
+function initPacing() {
+  if (!pacingLoaded) loadPacing(null);
+  normalizePacingState();
+  renderPacingCard();
+  if (isPacingPaused()) startPacingTimer();
+  updatePacingTitle();
+}
+
+// Saat kembali ke aplikasi (mis. dari WhatsApp), perbarui hitung mundur & hitungan harian
+document.addEventListener('visibilitychange', () => {
+  if (!appBootstrapped || !pacingLoaded) return;
+  if (document.visibilityState === 'visible') {
+    pacingDoneUnseen = false;
+    tickPacing();
+  }
+});
+
+window.addEventListener('focus', () => {
+  if (pacingDoneUnseen) {
+    pacingDoneUnseen = false;
+    updatePacingTitle();
+  }
+});
+
 // ==================== INITIALIZATION ====================
 window.addEventListener('DOMContentLoaded', () => {
   initPwaSupport();
@@ -1293,9 +2376,12 @@ async function initializeWorkspaceFromStorage() {
     let dataset = saved.dataset || null;
     let converter = saved.converter || null;
     state.noWaMap = (saved.nowa && saved.nowa.map) || {};
+    perbaikanStore.records = (saved.perbaikan && saved.perbaikan.records) || {};
+    purgeExpiredPerbaikan();
 
     // 0. Pengaturan keamanan & hapus otomatis data nasabah yang lama tidak dibuka
     securitySettings = { ...SECURITY_DEFAULTS, ...(saved.security || {}) };
+    loadPacing(saved.pacing);
     const lastActive = securitySettings.lastActiveAt ||
       Math.max(main?.updatedAt || 0, dataset?.updatedAt || 0, converter?.updatedAt || 0);
     let autoDeletedDays = 0;
@@ -1422,6 +2508,7 @@ async function initializeWorkspaceFromStorage() {
       showToast(`Data nasabah lama dihapus otomatis karena aplikasi tidak dibuka lebih dari ${autoDeletedDays} hari.`, 'info');
     }
     touchLastActive();
+    initPacing();
 
     if (main && main.updatedAt) {
       const d = new Date(main.updatedAt);
@@ -1437,6 +2524,7 @@ async function initializeWorkspaceFromStorage() {
     document.getElementById('template-editor').value = PRESET_CONFIGS.kca.template;
     renderConverterTable();
     loadDemoData(true);
+    initPacing();
   }
 }
 
@@ -3060,10 +4148,13 @@ function recomputeAndRender() {
   });
 
   groups.forEach((grp) => {
+    // Nomor baru dari Perbaikan Data (jika ada) diutamakan.
+    const forcePerbaikan = applyPerbaikanToGroup(grp);
     // Pilihan manual (Pakai HP ke-2) diutamakan; jika belum dipilih, otomatis pakai nomor pertama yang bisa dikirim.
     const explicitChoice = state.phoneChoiceMap[grp.key];
     let choiceIdx = 0;
-    if (explicitChoice === 1 && grp.phones.length > 1) choiceIdx = 1;
+    if (forcePerbaikan) choiceIdx = 0;
+    else if (explicitChoice === 1 && grp.phones.length > 1) choiceIdx = 1;
     else if (explicitChoice !== 0) {
       const autoIdx = grp.phones.findIndex(isPhoneSendable);
       choiceIdx = autoIdx >= 0 ? autoIdx : 0;
@@ -3160,6 +4251,7 @@ function recomputeAndRender() {
   });
 
   state.groupedItems = groups;
+  schedulePerbaikanSync();
 
   if (groups.length === 0) {
     state.selectedGroupKey = null;
@@ -3193,6 +4285,7 @@ function updateSummaryStats() {
   document.getElementById('stat-sent').textContent = sentCount;
   document.getElementById('stat-invalid').textContent = invalidCount;
   document.getElementById('nav-badge-count').textContent = total;
+  renderPacingCard();
 }
 
 function renderTable() {
@@ -3282,7 +4375,7 @@ function renderTable() {
     const isSelected = g.key === state.selectedGroupKey;
     const sentTime = state.sentStatusMap[g.key];
     const isSent = Boolean(sentTime);
-    const hasSecondPhone = g.phones.length > 1;
+    const hasSecondPhone = (g.phones.length > 1) && !(g.perbaikanNote && g.activePhoneIdx === 0);
     const usingSecond = hasSecondPhone && g.activePhoneIdx === 1;
 
     let rowBg = 'hover:bg-slate-50';
@@ -3362,6 +4455,7 @@ function renderTable() {
               ${escapeHtml(g.activePhone.display)}
             </div>
             ${g.phoneProblem ? `<div class="text-[10px] text-amber-600 font-medium leading-tight mt-0.5">${escapeHtml(g.phoneProblem)}</div>` : ''}
+            ${g.perbaikanNote ? `<div class="text-[10px] font-semibold leading-tight mt-0.5 ${g.perbaikanNote.tone === 'warn' ? 'text-rose-600' : 'text-pegadaian-700'}">${g.perbaikanNote.tone === 'warn' ? '⚠' : '✓'} ${escapeHtml(g.perbaikanNote.text)}</div>` : ''}
             ${g.phoneWarnings.map(w => `<div class="text-[10px] text-slate-500 leading-tight mt-0.5">⚠ ${escapeHtml(w)}</div>`).join('')}
             ${g.activePhone.isMobile ? `
               <button
@@ -3418,7 +4512,7 @@ function renderTable() {
                 target="_blank"
                 rel="noopener noreferrer"
                 data-key="${escapeHtml(g.key)}" data-onclick="handleRowSendClick(event, this.dataset.key)"
-                class="inline-flex items-center gap-1 text-[11px] font-semibold text-white ${isSent ? 'bg-blue-600 hover:bg-blue-700' : 'bg-pegadaian-600 hover:bg-pegadaian-700'} px-3 py-1.5 rounded-lg shadow-xs transition"
+                class="pacing-send inline-flex items-center gap-1 text-[11px] font-semibold text-white ${isSent ? 'bg-blue-600 hover:bg-blue-700' : 'bg-pegadaian-600 hover:bg-pegadaian-700'} px-3 py-1.5 rounded-lg shadow-xs transition"
               >
                 <span>${isSent ? 'Kirim Ulang' : 'Kirim WA'}</span>
               </a>
@@ -3644,7 +4738,15 @@ function handleRowSendClick(e, key) {
     showToast('Ini data contoh: WhatsApp tidak dibuka, status ditandai terkirim sebagai simulasi.');
     return;
   }
+  if (isPacingPaused()) {
+    // Sedang jeda: WhatsApp belum dibuka. Tampilkan jendela jeda; petugas tetap bisa memilih "Tetap kirim".
+    e.preventDefault();
+    pacingPendingKey = key;
+    openPacingPauseModal();
+    return;
+  }
   markSentOnSendClick(key);
+  recordPacingSend();
 }
 
 function exportExcelBlast() {
@@ -3678,7 +4780,7 @@ function exportExcelBlast() {
       g.jtLongFormatted || g.jtFormatted,
       g.batasAkhir || '-',
       g.isValidMobile ? 'Siap Kirim' : (g.noWaDate ? 'Tidak ada WA' : (g.phoneProblem || 'Bukan No. HP')),
-      g.phoneWarnings.join('; '),
+      [g.perbaikanNote ? g.perbaikanNote.text : '', ...g.phoneWarnings].filter(Boolean).join('; '),
       state.sentStatusMap[g.key] ? `Sudah (${state.sentStatusMap[g.key]})` : 'Belum',
       g.message,
       g.isValidMobile ? g.waUrl : ''

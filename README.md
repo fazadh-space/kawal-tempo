@@ -27,6 +27,18 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
 - Tombol **Kirim WA** (membuka `wa.me`), **Salin**, dan checklist terkirim
 - Filter status/produk, pencarian, urutan jatuh tempo, ekspor laporan Excel (termasuk kolom **Status Nomor** & **Catatan Nomor**)
 - Impor/ekspor konfigurasi template (`.json`)
+- **Perbaikan Data** (tombol di samping *Ekspor Excel*, atau klik kotak *Nomor Bermasalah*): daftar nasabah yang nomornya tidak bisa dikirimi WA (Tidak ada WA, telp rumah/kantor, nomor tidak valid, kosong), dibuat otomatis dari laporan. Saat nasabah datang ke outlet, petugas mencari nama/No. Surat lalu **Catat nomor baru**. Bisa **dicetak untuk loket** dan **diekspor ke Excel**
+  - Centang **Sudah diperbarui juga di Passion** bila nomor sudah diganti di Passion. Saat laporan berikutnya diunggah:
+    - **Tidak dicentang** → nomor di laporan otomatis diganti dengan nomor yang dicatat petugas
+    - **Dicentang** → nomor dari laporan baru yang dipakai (Passion sebagai sumber); bila laporan ternyata masih memuat nomor lama, nomor catatan tetap dipakai dan muncul tanda **Belum sesuai di Passion**
+  - Catatan yang nomornya sudah benar di laporan berikutnya otomatis ditandai selesai
+- **Penghitung pesan & pengingat jeda** (kartu di atas statistik Halaman 2), agar nomor WhatsApp unit tidak dibatasi karena mengirim terlalu banyak pesan sekaligus:
+  - Menghitung setiap kali **Kirim WA**, **Kirim Ulang**, atau **Kirim via WhatsApp** membuka WhatsApp (data contoh tidak dihitung), untuk **sesi ini** dan **hari ini** (direset otomatis pukul 00.00)
+  - Kartu berubah kuning saat hampir jeda. Setelah sejumlah pesan berturut-turut (bawaan **20 pesan**) muncul jendela **Waktunya jeda sebentar** dengan hitung mundur (bawaan **10 menit**); judul tab browser ikut menghitung mundur
+  - Selama jeda, tombol kirim meredup tetapi tidak dikunci: petugas bisa memilih **Tetap kirim** atau **Ingatkan saat selesai**
+  - Sesi baru dimulai otomatis setelah jeda selesai, atau bila tidak ada pesan terkirim selama lama jeda
+  - Bisa diatur lewat tombol **Atur jeda**: jeda setiap 10–50 pesan, lama jeda 5–30 menit, tampilkan/sembunyikan penghitung harian, atau nonaktifkan pengingat
+  - WhatsApp tidak mengumumkan batas pasti, jadi angka ini hanya saran. Balasan nasabah tidak bisa dibaca aplikasi sehingga tidak ikut dihitung
 
 **Lainnya**
 - **Tur Panduan** 8 langkah (nama unit → unggah PDF → kirim WhatsApp → laporan) yang muncul otomatis saat pertama kali dibuka dan bisa diulang lewat tombol **Panduan** di header
@@ -34,6 +46,7 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
 - Progres tersimpan otomatis di perangkat (IndexedDB)
 - Notifikasi **Versi baru tersedia**: setelah pembaruan diunggah, petugas melihat spanduk (di HP berupa kotak di bawah layar) dengan tombol **Muat ulang sekarang** dan daftar **Apa yang baru?**
 - Menu **Keamanan Data** di footer (lihat [Privasi & keamanan data](#privasi--keamanan-data))
+- Tombol **Beri Masukan** di footer: pilih bintang & jenis masukan, lalu Google Form terbuka di tab baru dengan rating, jenis masukan, perangkat (HP Android / iPhone / Komputer/Laptop), dan versi aplikasi sudah terisi. Jawaban masuk ke Google Sheets rekap admin
 
 ---
 
@@ -76,6 +89,9 @@ Nomor dicek otomatis saat data dimuat. Nomor yang bermasalah masuk kategori **No
 - **Content-Security-Policy** (tag `<meta>` di `index.html`): browser hanya menjalankan skrip dari aplikasi ini sendiri dan menolak mengirim data ke server lain. Karena itu tidak ada lagi `onclick="…"` atau `<script>` di dalam HTML; tombol memakai atribut `data-onclick` / `data-onchange` / `data-oninput` yang dibaca `assets/js/app.js` (tanpa `eval`).
 - Daftar nomor bertanda **Tidak ada WA** (hanya nomor dan tanggal ditandai, tanpa nama) disimpan terpisah dan tidak ikut terhapus oleh **Kosongkan Daftar**. Untuk menghapusnya, hapus data situs di pengaturan browser.
 - Pesan WhatsApp dikirim oleh pengguna sendiri lewat aplikasi WhatsApp (`wa.me`); aplikasi ini tidak mengirim pesan otomatis.
+- **Catatan Perbaikan Data** disimpan di perangkat dengan data seperlunya saja: nama, No. Surat, produk, tanggal jatuh tempo, nomor lama, alasan, nomor baru, dan status Passion. Alamat, uang pinjaman/taksiran/sewa modal, barang jaminan, dan isi pesan **tidak** disimpan. Catatan terhapus otomatis **30 hari** setelah diperbarui di Passion, atau **90 hari** bila belum; bisa juga dihapus semua dari menu **Keamanan Data**. Catatan tidak ikut terhapus oleh *Hapus data nasabah sekarang*.
+- **Penghitung pesan & pengingat jeda** hanya menyimpan angka hitungan dan pengaturan jeda di perangkat (bagian `pacing` di IndexedDB), tanpa nama, nomor, atau isi pesan nasabah.
+- **Beri Masukan** hanya membuka tautan Google Form; aplikasi tidak mengirim data apa pun. Form dan jendela masukan mengingatkan agar tidak menulis data nasabah.
 - Pembaca PDF dijalankan dengan `isEvalSupported: false` (mitigasi CVE-2024-4367).
 
 ---
@@ -130,7 +146,7 @@ python3 -m http.server 8000
 | Ikon aplikasi | `icon-192.png` / `icon-512.png` / `icon-maskable-*.png` (nama file sama persis) | Naikkan `APP_VERSION` |
 | Library di `assets/vendor/` | file library yang diganti | Naikkan `APP_VERSION` |
 
-**Teks versi di footer:** perbarui juga baris `Versi … · diperbarui …` di footer `index.html` agar pengguna tahu versi yang sedang dipakai.
+**Teks versi di footer:** perbarui juga baris `Versi … · diperbarui …` di footer `index.html` (angka di dalam `<span id="app-version-text">` dipakai juga sebagai isian *Versi aplikasi* di Google Form masukan), samakan dengan `APP_VERSION` di `sw.js`.
 
 **Menaikkan versi:** di `sw.js`, ubah `APP_VERSION` (mis. `14` → `15`; nama cache ikut berubah otomatis) dan isi daftar `WHATS_NEW` dengan perubahan versi tersebut. Perangkat yang sudah memakai aplikasi akan melihat spanduk **Versi baru tersedia** beserta daftar itu, lalu cukup menekan **Muat ulang sekarang**. Tanpa menaikkan `APP_VERSION`, perangkat bisa tetap memakai versi lama.
 
@@ -143,7 +159,7 @@ npm install
 npm run build:css
 ```
 
-Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=13">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
+Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=14">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
 
 > **Content-Security-Policy:** jangan menambah `onclick="…"`, `<script>` di dalam HTML, atau skrip/CSS dari situs lain, karena akan diblokir browser. Pakai `data-onclick="namaFungsi('teks', this.dataset.key)"` (fungsi harus berupa `function` biasa di `app.js`) atau `addEventListener`.
 

@@ -1,9 +1,13 @@
 /* Service Worker - Pegadaian WA Reminder & Konverter PDF */
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 const CACHE_NAME = 'pegadaian-wa-pwa-v' + APP_VERSION;
 // Ditampilkan di tombol "Apa yang baru?" pada spanduk pembaruan. Perbarui setiap rilis.
 const WHATS_NEW = [
-  'Perbaikan: pilihan "Urutkan" di Halaman 2 kembali langsung mengurutkan daftar nasabah'
+  'Perbaikan Data: catat nomor HP baru nasabah saat datang ke outlet (tombol di samping Ekspor Excel)',
+  'Nomor baru otomatis dipakai di laporan berikutnya bila belum diperbarui di Passion',
+  'Cetak daftar perbaikan untuk loket & ekspor Excel',
+  'Tombol "Beri Masukan" di footer: kirim saran atau kendala lewat Google Form',
+  'Penghitung pesan & pengingat jeda: kirim bertahap agar nomor WA unit tidak dibatasi (atur di "Atur jeda")'
 ];
 const CORE_ASSETS = [
   './',
@@ -13,8 +17,8 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-192.png',
   './icon-maskable-512.png',
-  './assets/css/app.css?v=13',
-  './assets/js/app.js?v=15',
+  './assets/css/app.css?v=16',
+  './assets/js/app.js?v=16',
   './assets/fonts/inter-latin-400-normal.woff2',
   './assets/fonts/inter-latin-500-normal.woff2',
   './assets/fonts/inter-latin-600-normal.woff2',
