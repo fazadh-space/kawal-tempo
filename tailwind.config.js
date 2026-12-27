@@ -4,7 +4,8 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+        mono: ['"Plus Jakarta Sans"', 'sans-serif'],
       },
       colors: {
         pegadaian: {
@@ -14,7 +15,7 @@ module.exports = {
           300: '#7cd9ad',
           400: '#46c08a',
           500: '#22a46d',
-          600: '#158457',
+          600: '#137a50',
           700: '#116947',
           800: '#1b4332',
           900: '#143326',

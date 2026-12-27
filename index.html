@@ -3,25 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Pegadaian WA Reminder &amp; Konverter PDF</title>
+  <title>Kawal Tempo · Pengingat Jatuh Tempo Pegadaian</title>
   <!-- Content-Security-Policy: hanya izinkan kode & file dari aplikasi ini sendiri.
        Tidak ada skrip dari situs lain, dan data tidak bisa dikirim ke server luar. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; manifest-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'" />
 
   <!-- PWA & Mobile App Meta Tags -->
-  <meta name="application-name" content="Pegadaian WA" />
-  <meta name="description" content="Aplikasi Pengingat Jatuh Tempo WhatsApp & Konverter PDF ke Excel Pegadaian (100% Lokal di Browser)" />
+  <meta name="application-name" content="Kawal Tempo" />
+  <meta name="description" content="Kawal Tempo: Jaminan aman, Nasabah Tenang. Aplikasi Pengingat Jatuh Tempo WhatsApp & Konverter PDF ke Excel Pegadaian (100% Lokal di Browser)" />
   <meta name="theme-color" content="#116947" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Pegadaian WA" />
+  <meta name="apple-mobile-web-app-title" content="Kawal Tempo" />
   <link rel="manifest" id="pwa-manifest-link" href="./manifest.json" />
   <link rel="icon" type="image/png" id="favicon-link" href="./icon-192.png?v=3" />
   <link rel="apple-touch-icon" id="apple-touch-icon-link" href="./icon-192.png?v=3" />
 
-  <!-- CSS aplikasi (Tailwind hasil build + font Inter lokal). Sumber: tailwind/input.css -->
-  <link rel="stylesheet" href="./assets/css/app.css?v=16" />
+  <!-- CSS aplikasi (Tailwind hasil build + font Plus Jakarta Sans lokal). Sumber: tailwind/input.css -->
+  <link rel="stylesheet" href="./assets/css/app.css?v=2.00.00" />
   <!-- SheetJS (xlsx) v0.20.3 untuk baca & ekspor Excel/CSV (lokal) -->
   <script src="./assets/vendor/xlsx.full.min.js"></script>
   <!-- PDF.js v3.11.174 untuk ekstraksi koordinat PDF 100% lokal di browser -->
@@ -34,16 +34,11 @@
       body.printing-perbaikan { background: #fff !important; }
       #print-area td { height: 11mm; }
       #print-area .print-sign { margin-top: 14px; font-size: 10pt; display: flex; gap: 48px; }
-      #print-area { font-family: 'Inter', Arial, sans-serif; color: #0f172a; }
+      #print-area { font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #0f172a; }
       #print-area table { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
       #print-area th, #print-area td { border: 1px solid #94a3b8; padding: 5px 6px; text-align: left; vertical-align: top; }
       #print-area th { background: #f1f5f9; }
       @page { size: A4 landscape; margin: 12mm; }
-    }
-    .wa-wallpaper {
-      background-color: #efeae2;
-      background-image: radial-gradient(#d5cec2 1px, transparent 1px);
-      background-size: 18px 18px;
     }
     ::-webkit-scrollbar {
       width: 6px;
@@ -79,19 +74,16 @@
     @media (prefers-reduced-motion: reduce) { #tour-spot, #tour-card { transition: none; } }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+<body class="kt-body font-sans antialiased min-h-screen flex flex-col">
 
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
-  <!-- HEADER & NAVIGASI UTAMA (Varian 1: hijau ramping) -->
-  <header class="bg-gradient-to-r from-pegadaian-900 via-pegadaian-800 to-pegadaian-700 text-white shadow-md relative z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2.5 pt-3 pb-2.5 sm:py-3">
-        <!-- Logo & nama aplikasi -->
-        <div class="flex items-center gap-3 min-w-0 flex-1 sm:flex-none">
-          <div class="w-10 h-10 rounded-xl overflow-hidden shadow-md ring-2 ring-white/15 shrink-0 bg-[#0d4d30]">
-            <svg viewBox="0 0 100 100" class="w-full h-full block" role="img" aria-label="Logo Pegadaian WA">
+  <!-- KEPALA HALAMAN & NAVIGASI UTAMA -->
+  <header class="kt-header">
+    <div class="kt-wrap">
+      <div class="kt-top">
+        <div class="kt-logo"><svg viewBox="0 0 100 100" class="w-full h-full block" role="img" aria-label="Logo Kawal Tempo">
               <defs>
                 <linearGradient id="pg-header-bg" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stop-color="#156f46" />
@@ -139,87 +131,27 @@
                 <path d="M 64.2 76.8 L 68.8 81.8 L 78.0 70.5" stroke="url(#pg-header-gold)" stroke-width="4.2" />
                 <path d="M 71.8 76.8 L 76.4 81.8 L 85.6 70.5" stroke="url(#pg-header-gold)" stroke-width="4.2" />
               </g>
-            </svg>
-          </div>
-          <div class="leading-tight min-w-0">
-            <h1 class="text-[15px] font-bold tracking-tight truncate">Pegadaian WA Reminder</h1>
-            <p class="hidden sm:block text-[11px] text-pegadaian-200">Pengingat jatuh tempo via WhatsApp</p>
-            <!-- Status simpan versi HP (di bawah nama) -->
-            <p class="sm:hidden flex items-center gap-1.5 text-[10.5px] text-pegadaian-200 mt-0.5">
-              <span class="save-status-dot w-1.5 h-1.5 rounded-full bg-emerald-300"></span><span class="save-status-text">Tersimpan otomatis</span>
-            </p>
-          </div>
+            </svg></div>
+        <div class="min-w-0">
+          <div class="kt-nm">Kawal <span>Tempo</span></div>
+          <div class="kt-tg">Jaminan aman, Nasabah Tenang</div>
         </div>
-
-        <!-- Tombol ikon versi HP -->
-        <div class="flex sm:hidden items-center gap-2">
-          <button type="button" data-onclick="startTour()" aria-label="Panduan" title="Panduan" class="w-9 h-9 rounded-xl bg-white/10 border border-white/20 grid place-items-center cursor-pointer">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-          </button>
-          <button type="button" data-onclick="openInstallModal()" aria-label="Install di HP" title="Install di HP" class="w-9 h-9 rounded-xl bg-amber-400 text-pegadaian-950 grid place-items-center cursor-pointer">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
-          </button>
-        </div>
-
-        <!-- Kontrol kanan: Nama Unit, status simpan, Panduan, Install -->
-        <div class="w-full sm:w-auto sm:ml-auto flex items-center gap-2.5">
-          <div data-tour="unit" class="flex-1 sm:flex-none flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl pl-3 pr-1 py-1">
-            <svg class="w-4 h-4 text-pegadaian-200 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
-            <label for="input-cabang" class="text-[11px] font-medium text-pegadaian-100 whitespace-nowrap">Unit</label>
-            <input
-              type="text"
-              id="input-cabang"
-              value="Pegadaian Unit Contoh"
-              placeholder="Nama Cabang / Unit"
-              class="flex-1 sm:flex-none min-w-0 bg-white text-slate-800 text-[13px] font-semibold px-2.5 py-1 rounded-lg border-0 focus:ring-2 focus:ring-pegadaian-300 sm:w-48"
-            />
-          </div>
-          <span id="save-status-badge" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-pegadaian-100 whitespace-nowrap">
-            <span id="save-status-dot" class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span>
-            <span id="save-status-text" class="save-status-text">Tersimpan otomatis</span>
-          </span>
-          <button
-            type="button"
-            id="btn-open-tour"
-            data-onclick="startTour()"
-            aria-label="Panduan"
-            title="Panduan: tur singkat cara memakai aplikasi"
-            class="hidden sm:inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold px-3 py-2 rounded-xl transition cursor-pointer"
-          >
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-            <span class="hidden lg:inline">Panduan</span>
-          </button>
-          <button
-            type="button"
-            id="btn-open-install-modal"
-            data-onclick="openInstallModal()"
-            class="hidden sm:inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-pegadaian-950 text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer"
-          >
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
-            <span>Install</span>
-          </button>
+        <div class="kt-links">
+          <span id="save-status-badge" class="kt-save"><span id="save-status-dot" class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span id="save-status-text" class="save-status-text">Tersimpan otomatis</span></span>
+          <button type="button" id="btn-open-tour" data-onclick="startTour()" aria-label="Panduan" title="Panduan: tur singkat cara memakai aplikasi"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 9.2a2.6 2.6 0 115 .9c0 1.8-2.5 2.1-2.5 3.9M12 17h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg><span class="hidden sm:inline">Panduan</span></button>
+          <button type="button" id="btn-open-install-modal" data-onclick="openInstallModal()" aria-label="Pasang di perangkat" title="Pasang di perangkat"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a1.5 1.5 0 011.5 1.5v15A1.5 1.5 0 0116 21H8a1.5 1.5 0 01-1.5-1.5v-15A1.5 1.5 0 018 3zM11 18h2" /></svg><span class="hidden sm:inline">Pasang di perangkat</span></button>
         </div>
       </div>
-
-      <!-- 2 TAB NAVIGASI UTAMA (gaya map) -->
-      <nav class="grid grid-cols-2 sm:flex sm:items-end gap-1 text-[12.5px] sm:text-[13px] font-semibold">
-        <button type="button" id="main-tab-btn-converter" data-onclick="switchMainTab('converter')" class="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2.5 rounded-t-xl whitespace-nowrap bg-slate-50 text-pegadaian-800 cursor-pointer">
-          <span class="tab-num w-5 h-5 rounded-full text-[11px] grid place-items-center shrink-0">1</span>
-          <span>Sumber Data</span>
-          <span id="nav-source-badge-count" class="tab-count text-[11px] px-1.5 rounded-full font-bold">0</span>
-        </button>
-        <button type="button" id="main-tab-btn-sender" data-onclick="switchMainTab('sender')" class="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2.5 rounded-t-xl whitespace-nowrap text-pegadaian-100 cursor-pointer">
-          <span class="tab-num w-5 h-5 rounded-full text-[11px] grid place-items-center shrink-0">2</span>
-          <span>Kirim Pesan WA</span>
-          <span id="nav-badge-count" class="tab-count text-[11px] px-1.5 rounded-full font-bold">0</span>
-        </button>
+      <nav class="kt-nav" aria-label="Halaman">
+        <button type="button" id="main-tab-btn-converter" data-onclick="switchMainTab('converter')" class="kt-tab on">Data laporan</button>
+        <button type="button" id="main-tab-btn-sender" data-onclick="switchMainTab('sender')" class="kt-tab">Kirim pesan</button>
       </nav>
     </div>
   </header>
 
   <!-- SPANDUK "VERSI BARU TERSEDIA" (desktop). Di HP tampil sebagai kotak di bawah layar. -->
   <div id="update-banner" class="hidden bg-amber-50 sm:border-b border-amber-200 relative z-20">
-    <div class="hidden sm:flex max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 items-center gap-3">
+    <div class="hidden sm:flex kt-wrap py-2.5 items-center gap-3">
       <span class="w-8 h-8 rounded-lg bg-amber-400 text-pegadaian-950 grid place-items-center shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg></span>
       <div class="text-[13px] leading-snug">
         <b id="update-banner-title" class="text-slate-800">Versi baru tersedia.</b>
@@ -248,159 +180,71 @@
   </div>
 
   <!-- MAIN CONTAINER -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+  <main class="kt-wrap kt-main flex-1">
 
     <!-- ===================================================================== -->
-    <!-- HALAMAN 1: SUMBER DATA NASABAH (KONVERTER PDF / EXCEL / COPY-PASTE)   -->
+    <!-- HALAMAN "DATA LAPORAN": MEMBACA PDF / EXCEL                           -->
     <!-- ===================================================================== -->
-    <div id="main-panel-converter" class="space-y-6">
+    <div id="main-panel-converter">
 
-      <!-- Pengaturan Sumber Data, Produk & Upload -->
-      <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-pegadaian-100 text-pegadaian-700 font-bold text-sm flex items-center justify-center">1</span>
-              <h2 class="text-base sm:text-lg font-bold text-slate-800">Sumber Data Nasabah &amp; Konverter PDF</h2>
-            </div>
-            <p class="text-xs text-slate-500 mt-1">Unggah laporan PDF Pegadaian (<strong>1 atau beberapa file sekaligus</strong>), file Excel/CSV, atau tempel data langsung dari spreadsheet.</p>
-            <div class="flex flex-wrap items-center gap-1.5 mt-2 text-xs text-slate-500">
-              <span>Bisa konversi:</span>
-              <span class="font-semibold text-pegadaian-800 bg-pegadaian-50 border border-pegadaian-200 rounded-md px-2 py-0.5">Gadai KCA</span>
-              <span class="font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-md px-2 py-0.5">Gadai Fleksi</span>
-              <span class="font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">Gadai Tabungan Emas</span>
-            </div>
-            <p class="text-[11px] text-slate-400 mt-1.5">Jenis produk dikenali otomatis dari kode di No. Surat (01 = KCA, 12 = Fleksi, 32 = Tabungan Emas) dan boleh dicampur dalam satu unggahan.</p>
+      <!-- Belum ada data: ajakan memasukkan laporan -->
+      <section id="conv-upload">
+        <h1 class="kt-h1">Masukkan laporan jatuh tempo</h1>
+        <p class="kt-sub mt-1.5">Unduh Daftar Jatuh Tempo dari Passion, lalu masukkan filenya di sini. KCA, Fleksi, dan Tabungan Emas dikenali sendiri dari No. Surat.</p>
+
+        <div data-tour="upload" class="mt-5">
+          <div class="kt-pilih" role="group" aria-label="Jenis file">
+            <button type="button" id="source-tab-btn-pdf" data-onclick="switchSourceInputTab('pdf')" class="on">File PDF</button>
+            <button type="button" id="source-tab-btn-excel" data-onclick="switchSourceInputTab('excel')">File Excel atau CSV</button>
           </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-onclick="downloadBlankTemplateFix()"
-              class="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-xl transition cursor-pointer"
-            >
-              Unduh Template Kosong
-            </button>
-            <button
-              type="button"
-              id="btn-load-demo"
-              class="text-xs font-semibold text-pegadaian-700 bg-pegadaian-50 hover:bg-pegadaian-100 border border-pegadaian-200 px-3 py-2 rounded-xl transition cursor-pointer"
-            >
-              Muat Contoh
-            </button>
+          <div class="mt-4">
+            <div id="source-panel-pdf">
+              <label id="pdf-drop-zone" for="pdf-file-input" class="kt-taruh">
+                <span class="kt-btn kt-pri">Pilih file PDF</span>
+                <span class="kt-sub mt-2"><span class="hidden sm:inline">Atau seret file ke kotak ini. </span>Boleh beberapa file sekaligus.</span>
+                <span class="kt-sub">Nama filenya diawali RPT_rptDaftarJatuhTempo</span>
+                <input type="file" id="pdf-file-input" accept=".pdf" multiple class="sr-only" />
+              </label>
+            </div>
+            <div id="source-panel-excel" class="hidden">
+              <label id="drop-zone" for="file-input" class="kt-taruh">
+                <span class="kt-btn kt-pri">Pilih file Excel atau CSV</span>
+                <span class="kt-sub mt-2"><span class="hidden sm:inline">Atau seret file ke kotak ini. </span>Menerima .xlsx, .xls, dan .csv.</span>
+                <input type="file" id="file-input" accept=".xlsx,.xls,.csv" class="sr-only" />
+              </label>
+            </div>
           </div>
         </div>
+        <p id="conv-file-status" class="hidden kt-ingat mt-3" role="status"></p>
 
-        <!-- Metode Input Sumber Data (PDF / Excel-CSV / Tempel) -->
-        <div data-tour="upload">
-            <!-- Tab Switcher Sumber Data -->
-            <div class="flex bg-slate-100 p-1 rounded-xl mb-3 w-full sm:max-w-md">
-              <button
-                type="button"
-                id="source-tab-btn-pdf"
-                data-onclick="switchSourceInputTab('pdf')"
-                class="flex-1 py-1.5 px-2 text-xs font-semibold rounded-lg bg-white text-pegadaian-700 shadow-sm transition cursor-pointer"
-              >
-                Unggah PDF
-              </button>
-              <button
-                type="button"
-                id="source-tab-btn-excel"
-                data-onclick="switchSourceInputTab('excel')"
-                class="flex-1 py-1.5 px-2 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-800 transition cursor-pointer"
-              >
-                Excel / CSV
-              </button>
-              <button
-                type="button"
-                id="source-tab-btn-paste"
-                data-onclick="switchSourceInputTab('paste')"
-                class="flex-1 py-1.5 px-2 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-800 transition cursor-pointer"
-              >
-                Tempel Data
-              </button>
-            </div>
+        <div class="flex flex-wrap gap-x-6 gap-y-1 mt-4">
+          <button type="button" id="btn-load-demo" class="kt-link min-h-[40px]">Coba dengan data contoh</button>
+          <button type="button" data-onclick="downloadBlankTemplateFix()" class="kt-link min-h-[40px]">Unduh tabel Excel kosong</button>
+          <button type="button" data-onclick="addEmptyConverterRow()" class="kt-link min-h-[40px]">Isi sendiri</button>
+        </div>
+      </section>
 
-            <!-- Panel 1: Upload PDF (Multi-File) -->
-            <div id="source-panel-pdf">
-              <label
-                id="pdf-drop-zone"
-                for="pdf-file-input"
-                class="border-2 border-dashed border-slate-300 hover:border-pegadaian-500 bg-slate-50/70 hover:bg-pegadaian-50/40 rounded-2xl p-6 flex flex-col items-center justify-center text-center cursor-pointer transition group min-h-[170px]"
-              >
-                <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-3 group-hover:scale-105 transition">
-                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <p class="text-sm font-bold text-slate-700">Klik atau Seret File PDF ke Sini</p>
-                <p class="text-xs text-slate-500 mt-1">Bisa memilih <strong>1 atau beberapa file .pdf</strong> sekaligus (format <code class="bg-slate-200/70 px-1 rounded">RPT_rptDaftarJatuhTempo_*.pdf</code>)</p>
-                <input type="file" id="pdf-file-input" accept=".pdf" multiple class="hidden" />
-              </label>
-            </div>
+      <!-- Sudah ada data: ringkasan & satu tombol lanjut -->
+      <div id="conv-ready" class="hidden">
+        <section class="kt-lapor">
+          <div class="min-w-0">
+            <h1 class="kt-h1"><span id="conv-stat-count">0</span> surat siap dijadikan pesan</h1>
+            <p id="conv-source-note" class="kt-sub mt-1 break-words"></p>
+            <div class="kt-angka2 kt-num" id="conv-product-detected"></div>
+          </div>
+          <button type="button" data-tour="transfer" data-onclick="transferConverterToSender()" class="kt-btn kt-pri kt-lanjut">Lanjut kirim pesan</button>
+          <p id="conv-report-date-warning" class="hidden kt-ingat sm:col-span-2 mt-4 sm:mt-0"></p>
+        </section>
 
-            <!-- Panel 2: Upload Excel / CSV -->
-            <div id="source-panel-excel" class="hidden">
-              <label
-                id="drop-zone"
-                for="file-input"
-                class="border-2 border-dashed border-slate-300 hover:border-pegadaian-500 bg-slate-50/70 hover:bg-pegadaian-50/40 rounded-2xl p-6 flex flex-col items-center justify-center text-center cursor-pointer transition group min-h-[170px]"
-              >
-                <div class="w-12 h-12 rounded-full bg-pegadaian-100 text-pegadaian-600 flex items-center justify-center mb-3 group-hover:scale-105 transition">
-                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                  </svg>
-                </div>
-                <p class="text-sm font-bold text-slate-700">Klik atau Seret File Excel / CSV ke Sini</p>
-                <p class="text-xs text-slate-500 mt-1">Mendukung <strong>.xlsx, .xls, dan .csv</strong> (KCA, Fleksi, maupun Tabungan Emas)</p>
-                <input type="file" id="file-input" accept=".xlsx,.xls,.csv" class="hidden" />
-              </label>
-            </div>
+        <div id="conv-tambah" class="kt-tambah mt-3.5">
+          <span id="conv-tambah-text"></span>
+          <button type="button" id="btn-tambah-file" data-onclick="addReportFile()" class="kt-btn kt-sec">Tambah file</button>
+        </div>
 
-            <!-- Panel 3: Tempel Data (Copy-Paste) -->
-            <div id="source-panel-paste" class="hidden space-y-2.5">
-              <textarea
-                id="paste-textarea"
-                rows="6"
-                placeholder="Salin tabel beserta baris header dari Excel atau Google Sheets, lalu tempel (Ctrl+V) di sini..."
-                class="w-full text-xs border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-pegadaian-500 focus:border-pegadaian-500 font-mono"
-              ></textarea>
-              <button
-                type="button"
-                data-onclick="processPastedText()"
-                class="w-full py-2.5 bg-pegadaian-600 hover:bg-pegadaian-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer"
-              >
-                Proses Data yang Ditempel
-              </button>
-            </div>
-
-            <!-- Info sumber data aktif & produk terdeteksi -->
-            <div class="mt-3 flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
-              <div id="file-info-badge" class="hidden px-3.5 py-2 bg-pegadaian-50 border border-pegadaian-200 rounded-xl flex items-center justify-between text-xs md:max-w-md min-w-0">
-                <span id="file-name-display" class="font-medium text-pegadaian-800 truncate"></span>
-                <button type="button" data-onclick="clearConverterData()" class="text-rose-600 hover:underline font-semibold ml-2 shrink-0 cursor-pointer">Hapus</button>
-              </div>
-              <!-- Ringkasan produk yang terdeteksi otomatis dari No. Surat -->
-              <div id="conv-product-detected" class="hidden flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500"></div>
-            </div>
-
-            <!-- Pemetaan Kolom (hanya muncul untuk data Excel / CSV / Tempelan) -->
-            <div id="column-mapper-wrapper" class="hidden mt-3">
-              <button
-                type="button"
-                data-onclick="toggleColumnMapper()"
-                class="w-full flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-pegadaian-700 bg-slate-50 hover:bg-slate-100/80 px-3.5 py-2.5 rounded-xl border border-slate-200/70 transition cursor-pointer"
-              >
-                <span class="flex items-center gap-1.5 text-left">
-                  <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                  </svg>
-                  Pemetaan Kolom (otomatis) — buka jika ada kolom yang salah terbaca
-                </span>
-                <span id="mapper-chevron" class="text-slate-400">▼</span>
-              </button>
-
-              <div id="column-mapper-panel" class="hidden mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+        <!-- Pemetaan Kolom (hanya muncul untuk data Excel / CSV) -->
+        <div id="column-mapper-wrapper" class="hidden mt-3">
+          <button type="button" data-onclick="toggleColumnMapper()" class="kt-link min-h-[40px]">Ada kolom yang salah terbaca? Atur kolom <span id="mapper-chevron" class="text-[10px]">▼</span></button>
+          <div id="column-mapper-panel" class="hidden mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
                 <div>
                   <label class="block text-[11px] font-medium text-slate-500 mb-0.5">No. Surat (No. SBG)</label>
                   <select id="map-no-sbg" data-onchange="applyColumnMapping()" class="w-full text-xs bg-white border border-slate-300 rounded-lg p-1.5"></select>
@@ -458,147 +302,117 @@
                   <select id="map-checklist" data-onchange="applyColumnMapping()" class="w-full text-xs bg-white border border-slate-300 rounded-lg p-1.5"></select>
                 </div>
               </div>
+        </div>
+
+        <!-- Isi laporan: bisa diubah langsung -->
+        <section data-tour="preview-table" class="mt-6">
+          <div class="flex flex-wrap items-center justify-between gap-x-5 mb-2">
+            <h2 class="text-base font-extrabold">Isi laporan</h2>
+            <div class="flex items-center gap-5">
+              <button type="button" data-onclick="downloadConverterExcel()" class="kt-link min-h-[40px]">Unduh Excel</button>
+              <button type="button" data-onclick="clearConverterData()" class="kt-link bahaya min-h-[40px]">Hapus data</button>
             </div>
-        </div>
-      </section>
-
-      <!-- Kartu Ringkasan Total Nominal Data Pratinjau -->
-      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-          <div class="text-xs font-semibold text-slate-500">Total Nasabah / Surat</div>
-          <div id="conv-stat-count" class="text-xl font-bold text-pegadaian-800 mt-1">0</div>
-        </div>
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-          <div class="text-xs font-semibold text-slate-500">Total Taksiran</div>
-          <div id="conv-stat-taksiran" class="text-xl font-bold text-slate-800 mt-1">Rp 0</div>
-        </div>
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-          <div class="text-xs font-semibold text-slate-500">Total Uang Pinjaman</div>
-          <div id="conv-stat-up" class="text-xl font-bold text-pegadaian-700 mt-1">Rp 0</div>
-        </div>
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-          <div class="text-xs font-semibold text-slate-500">Total Sewa Modal (SM)</div>
-          <div id="conv-stat-sm" class="text-xl font-bold text-slate-800 mt-1">Rp 0</div>
-        </div>
-      </section>
-
-      <!-- Tabel Hasil Ekstraksi & Pratinjau yang Dapat Diedit -->
-      <section data-tour="preview-table" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <div>
-            <div class="flex items-center gap-2">
-              <h3 class="text-base font-bold text-slate-800">Hasil Ekstraksi &amp; Pratinjau Tabel</h3>
-              <span id="conv-row-badge" class="text-xs font-bold bg-pegadaian-100 text-pegadaian-800 px-2.5 py-0.5 rounded-full">0 baris</span>
+          </div>
+          <div class="kt-box overflow-hidden hidden sm:block">
+            <div class="overflow-auto max-h-[520px]">
+              <table class="kt-tabel kt-num">
+                <thead id="conv-thead"></thead>
+                <tbody id="conv-tbody"></tbody>
+              </table>
             </div>
-            <p id="conv-file-status" class="text-xs text-slate-500 mt-0.5">Unggah file PDF/Excel/CSV atau tempel data di atas. Klik "Lanjut ke Generator &amp; Pengirim WA" untuk memindahkan data ke Halaman 2.</p>
           </div>
-
-          <!-- Tombol Aksi Hasil Ekstraksi -->
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-onclick="clearConverterData()"
-              class="text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl transition cursor-pointer"
-            >
-              Hapus Data
-            </button>
-            <button
-              type="button"
-              data-onclick="addEmptyConverterRow()"
-              class="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-xl transition cursor-pointer"
-            >
-              + Tambah Baris
-            </button>
-            <button
-              type="button"
-              data-onclick="downloadConverterCSV()"
-              class="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-xl transition cursor-pointer"
-            >
-              Unduh CSV
-            </button>
-            <button
-              type="button"
-              data-onclick="downloadConverterExcel()"
-              class="inline-flex items-center gap-1.5 text-xs font-semibold text-pegadaian-800 bg-pegadaian-100 hover:bg-pegadaian-200 border border-pegadaian-300 px-3.5 py-2 rounded-xl transition cursor-pointer"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              Unduh Excel (.xlsx)
-            </button>
-            <button
-              type="button"
-              data-tour="transfer"
-              data-onclick="transferConverterToSender()"
-              class="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-pegadaian-800 hover:bg-pegadaian-700 px-4 py-2 rounded-xl shadow-sm transition cursor-pointer"
-            >
-              <span>Lanjut ke Generator &amp; Pengirim WA</span>
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-              </svg>
-            </button>
+          <div id="conv-cards" class="kt-kartu kt-num sm:hidden"></div>
+          <div class="flex flex-wrap items-center gap-x-6 mt-2">
+            <button type="button" id="btn-all-cols" data-onclick="toggleConverterColumns()" class="kt-link min-h-[40px] hidden sm:inline">Tampilkan semua kolom</button>
+            <button type="button" data-onclick="addEmptyConverterRow()" class="kt-link min-h-[40px]">Tambah baris</button>
+            <button type="button" data-onclick="downloadConverterCSV()" class="kt-link min-h-[40px]">Unduh CSV</button>
+            <span class="kt-sub kt-num sm:ml-auto">Total taksiran <span id="conv-stat-taksiran"></span>, sewa modal <span id="conv-stat-sm"></span></span>
           </div>
-        </div>
-
-        <div class="overflow-x-auto max-h-[520px]">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead id="conv-thead" class="bg-pegadaian-800 text-white text-[11px] uppercase tracking-wider sticky top-0 z-10">
-              <!-- Diisi dinamis sesuai kolom tabel pratinjau -->
-            </thead>
-            <tbody id="conv-tbody" class="divide-y divide-slate-100">
-              <tr>
-                <td colspan="15" class="py-12 px-4 text-center text-slate-400">
-                  Belum ada data nasabah. Silakan unggah file PDF/Excel/CSV atau tempel data di atas.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
 
     <!-- ===================================================================== -->
-    <!-- HALAMAN 2: GENERATOR & PENGIRIM PESAN WHATSAPP                        -->
+    <!-- HALAMAN "KIRIM PESAN"                                                 -->
     <!-- ===================================================================== -->
-    <div id="main-panel-sender" class="hidden space-y-6">
+    <div id="main-panel-sender" class="hidden">
 
-      <!-- SECTION 1: EDITOR TEMPLATE PESAN & PENGATURAN (FULL WIDTH) -->
-      <section data-tour="template" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div class="flex items-center gap-2">
-            <span class="w-7 h-7 rounded-lg bg-pegadaian-100 text-pegadaian-700 font-bold text-sm flex items-center justify-center">1</span>
-            <div>
-              <h2 class="text-base font-bold text-slate-800">Template Pesan &amp; Pengaturan Generator WA</h2>
-              <p class="text-[11px] text-slate-500">Tambah data nasabah baru melalui Halaman 1 (<button type="button" data-onclick="switchMainTab('converter')" class="text-pegadaian-700 font-semibold hover:underline cursor-pointer">1. Sumber Data Nasabah</button>)</p>
+      <section data-tour="report">
+        <div class="kt-head">
+          <div class="min-w-0">
+            <h1 id="sender-title" class="kt-h1"></h1>
+            <div class="kt-sub mt-1.5 flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-x-4 gap-y-1">
+              <label data-tour="unit" class="kt-unit" title="Nama unit ini muncul di setiap pesan. Klik untuk mengubah.">
+                <span class="sr-only">Nama unit, muncul di setiap pesan</span>
+                <input type="text" id="input-cabang" value="Pegadaian Unit Contoh" placeholder="Tulis nama unit" size="24" autocomplete="off" />
+                <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 4.5l3 3L8 19l-4 1 1-4L16.5 4.5z" /></svg>
+              </label>
+              <span id="reminder-sub" class="kt-num break-words min-w-0"></span>
             </div>
           </div>
-
-          <!-- Tombol Berbagi Template (.json & Salin Kode) -->
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              data-onclick="copyTemplateCode()"
-              title="Salin konfigurasi template ke clipboard untuk dibagikan ke rekan kerja"
-              class="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer"
-            >
-              Salin Kode
-            </button>
-            <button
-              type="button"
-              data-onclick="exportTemplateJSON()"
-              title="Unduh file konfigurasi template (.json)"
-              class="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer"
-            >
-              Ekspor .JSON
-            </button>
-            <label
-              title="Muat konfigurasi template (.json) dari rekan kerja"
-              class="text-xs font-medium text-pegadaian-700 bg-pegadaian-50 hover:bg-pegadaian-100 border border-pegadaian-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer"
-            >
-              Impor .JSON
-              <input type="file" id="import-template-input" accept=".json" class="hidden" />
-            </label>
+          <!-- Penghitung pesan & pengingat jeda: kirim bertahap agar nomor WA unit tidak dibatasi -->
+          <div id="pacing-card" class="kt-sesi kt-num">
+            <div class="baris">
+              <div id="pacing-bar" class="kt-tik" aria-hidden="true"></div>
+              <span><b id="pacing-count">0</b><span id="pacing-of"></span></span>
+            </div>
+            <div id="pacing-hint" class="mt-1"></div>
+            <div class="mt-0.5"><span id="pacing-daily" class="mr-3"></span><button type="button" data-onclick="openPacingSettings()" title="Atur jumlah pesan sebelum jeda dan lama jeda" class="kt-link !text-[13px] py-1">Atur jeda</button></div>
           </div>
+        </div>
+
+        <div id="reminder-chips" class="kt-angka kt-num" role="group" aria-label="Saring daftar nasabah"></div>
+        <div id="reminder-gone-bar" class="hidden kt-ingat mt-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
+          <span class="flex-1 min-w-[240px]">Tidak ada di laporan terbaru berarti sudah membayar atau sudah cut off. Bila laporan hari ini lebih dari satu file, muat semuanya dulu.</span>
+          <button type="button" data-onclick="restoreGoneRows()" class="kt-link min-h-[36px]">Masukkan lagi ke daftar</button>
+        </div>
+
+        <div class="kt-alat">
+          <div class="kt-cari">
+            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21l-5-5m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            <input type="search" id="search-input" data-oninput="renderTable()" aria-label="Cari nasabah" placeholder="Cari nama, nomor HP, atau No. Surat" class="kt-field" />
+          </div>
+          <button type="button" id="btn-template" data-onclick="toggleTemplatePanel()" aria-expanded="false" aria-controls="template-panel" class="kt-btn kt-sec !hidden sm:!inline-flex sm:ml-auto">Ubah template pesan</button>
+          <button type="button" id="btn-open-perbaikan" data-onclick="openPerbaikanPanel()" title="Daftar nasabah yang nomornya perlu diperbaiki saat datang ke outlet" class="kt-btn kt-sec !hidden sm:!inline-flex">Perbaikan data <span id="perbaikan-badge" class="perbaikan-badge hidden min-w-[20px] h-5 px-1.5 rounded-full bg-[#b3261e] text-white text-[11.5px] font-bold leading-5">0</span></button>
+          <button type="button" data-onclick="exportExcelBlast()" class="kt-btn kt-sec !hidden sm:!inline-flex">Ekspor Excel</button>
+          <div id="list-menu" class="relative flex-none">
+            <button type="button" id="btn-list-menu" data-onclick="toggleListMenu()" aria-haspopup="true" aria-expanded="false" aria-label="Pilihan lain" title="Pilihan lain" class="kt-btn kt-sec !px-3">
+              <svg class="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+            </button>
+            <div id="list-menu-panel" class="hidden absolute right-0 top-full mt-1.5 z-30 w-[272px] bg-white border border-slate-200 rounded-xl shadow-lg p-1.5">
+              <button type="button" data-onclick="toggleTemplatePanel(true); closeListMenu();" class="w-full text-left rounded-lg px-3 py-2.5 hover:bg-slate-100 cursor-pointer sm:hidden">
+                <span class="block text-[13.5px] font-semibold">Ubah template pesan</span>
+                <span class="block text-xs leading-snug opacity-75">Isi pesan, sapaan, dan batas akhir</span>
+              </button>
+              <button type="button" data-onclick="openPerbaikanPanel(); closeListMenu();" class="w-full text-left rounded-lg px-3 py-2.5 hover:bg-slate-100 cursor-pointer sm:hidden">
+                <span class="block text-[13.5px] font-semibold">Perbaikan data <span class="perbaikan-badge hidden inline-block min-w-[20px] h-5 px-1.5 rounded-full bg-[#b3261e] text-white text-[11.5px] font-bold leading-5 text-center">0</span></span>
+                <span class="block text-xs leading-snug opacity-75">Nomor yang perlu diperbaiki</span>
+              </button>
+              <button type="button" data-onclick="exportExcelBlast(); closeListMenu();" class="w-full text-left rounded-lg px-3 py-2.5 hover:bg-slate-100 cursor-pointer sm:hidden">
+                <span class="block text-[13.5px] font-semibold">Ekspor Excel</span>
+                <span class="block text-xs leading-snug opacity-75">Laporan pengiriman untuk atasan</span>
+              </button>
+              <button type="button" data-onclick="resetSentHistory(); closeListMenu();" class="w-full text-left rounded-lg px-3 py-2.5 hover:bg-slate-100 cursor-pointer ">
+                <span class="block text-[13.5px] font-semibold">Hapus tanda kirim hari ini</span>
+                <span class="block text-xs leading-snug opacity-75">Semua nasabah hari ini kembali belum dikirim</span>
+              </button>
+              <button type="button" id="btn-clear-sender-data" data-onclick="clearAllData()" class="w-full text-left rounded-lg px-3 py-2.5 hover:bg-slate-100 cursor-pointer text-rose-600 hover:bg-rose-50">
+                <span id="clear-sender-label" class="block text-[13.5px] font-semibold">Kosongkan daftar</span>
+                <span class="block text-xs leading-snug opacity-75">Hapus semua nasabah dari daftar ini</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Template pesan & pengaturan (dibuka lewat "Ubah template pesan") -->
+      <section id="template-panel" data-tour="template" class="hidden kt-box p-4 sm:p-6 mt-3 scroll-mt-4">
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div>
+            <h2 class="text-base font-extrabold">Template pesan</h2>
+            <p class="kt-sub">Dipilih otomatis sesuai produk nasabah. Perubahan langsung terlihat di pratinjau.</p>
+          </div>
+          <button type="button" data-onclick="toggleTemplatePanel(false)" class="kt-btn kt-sec">Selesai</button>
         </div>
 
         <!-- 3 Preset Template Selector -->
@@ -610,7 +424,7 @@
             class="text-left p-2.5 rounded-xl border-2 border-pegadaian-600 bg-pegadaian-50/70 transition cursor-pointer"
           >
             <div class="text-xs font-bold text-pegadaian-800">Gadai KCA</div>
-            <div class="text-[11px] text-slate-600 mt-0.5">Dengan Batas Akhir (+3 hr) &amp; info lelang barang</div>
+            <div class="text-xs text-slate-600 mt-0.5">Dengan Batas Akhir (+3 hr) &amp; info lelang barang</div>
           </button>
 
           <button
@@ -620,7 +434,7 @@
             class="text-left p-2.5 rounded-xl border border-slate-200 hover:border-pegadaian-400 bg-white transition cursor-pointer"
           >
             <div class="text-xs font-bold text-slate-800">Gadai Fleksi</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Dengan Batas Akhir (+15 hr) &amp; info lelang barang</div>
+            <div class="text-xs text-slate-500 mt-0.5">Dengan Batas Akhir (+15 hr) &amp; info lelang barang</div>
           </button>
 
           <button
@@ -630,35 +444,63 @@
             class="text-left p-2.5 rounded-xl border border-slate-200 hover:border-pegadaian-400 bg-white transition cursor-pointer"
           >
             <div class="text-xs font-bold text-slate-800">Tabungan Emas</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Tanpa Batas Akhir &amp; info lelang saldo emas</div>
+            <div class="text-xs text-slate-500 mt-0.5">Tanpa Batas Akhir &amp; info lelang saldo emas</div>
           </button>
         </div>
 
         <!-- Variabel Chips -->
         <div class="flex flex-wrap items-center gap-1.5 mb-2">
-          <span class="text-[11px] font-medium text-slate-500 mr-0.5">Variabel:</span>
-          <button type="button" data-onclick="insertVariable('{Sapaan}')" title="Sapaan waktu (pagi / siang / sore)" class="text-[11px] font-mono bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Sapaan}</button>
-          <button type="button" data-onclick="insertVariable('{Nama}')" title="Nama lengkap nasabah" class="text-[11px] font-mono bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Nama}</button>
-          <button type="button" data-onclick="insertVariable('{Unit}')" title="Nama Unit / Cabang Pegadaian" class="text-[11px] font-mono bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Unit}</button>
-          <button type="button" data-onclick="insertVariable('{Produk}')" title="Nama produk (Gadai KCA / Gadai Fleksi / Gadai Tabungan Emas)" class="text-[11px] font-mono bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Produk}</button>
-          <button type="button" data-onclick="insertVariable('{StatusJT}')" title="Status jatuh tempo (akan / hari ini / telah jatuh tempo pada tanggal)" class="text-[11px] font-mono bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{StatusJT}</button>
-          <button type="button" data-onclick="insertVariable('{JatuhTempo}')" title="Tanggal jatuh tempo format lengkap (contoh: 2 Desember 2026)" class="text-[11px] font-mono bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{JatuhTempo}</button>
-          <button type="button" id="chip-batas-akhir" data-onclick="insertVariable('{BatasAkhir}')" title="Tanggal batas akhir pembayaran online (contoh: 05-12-2026)" class="text-[11px] font-mono bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{BatasAkhir}</button>
-          <button type="button" data-onclick="insertVariable('{DaftarKredit}')" title="Rincian nomor surat dan uang pinjaman nasabah" class="text-[11px] font-mono bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded-md border border-emerald-200 cursor-pointer">{DaftarKredit}</button>
+          <span class="text-xs font-medium text-slate-500 mr-0.5">Variabel:</span>
+          <button type="button" data-onclick="insertVariable('{Sapaan}')" title="Sapaan waktu (pagi / siang / sore)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Sapaan}</button>
+          <button type="button" data-onclick="insertVariable('{Nama}')" title="Nama lengkap nasabah" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Nama}</button>
+          <button type="button" data-onclick="insertVariable('{Unit}')" title="Nama Unit / Cabang Pegadaian" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Unit}</button>
+          <button type="button" data-onclick="insertVariable('{Produk}')" title="Nama produk (Gadai KCA / Gadai Fleksi / Gadai Tabungan Emas)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Produk}</button>
+          <button type="button" data-onclick="insertVariable('{StatusJT}')" title="Status jatuh tempo (akan / hari ini / telah jatuh tempo pada tanggal)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{StatusJT}</button>
+          <button type="button" data-onclick="insertVariable('{JatuhTempo}')" title="Tanggal jatuh tempo format lengkap (contoh: 2 Desember 2026)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{JatuhTempo}</button>
+          <button type="button" id="chip-batas-akhir" data-onclick="insertVariable('{BatasAkhir}')" title="Tanggal batas akhir pembayaran online (contoh: 05-12-2026)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{BatasAkhir}</button>
+          <button type="button" data-onclick="insertVariable('{DaftarKredit}')" title="Rincian nomor surat dan uang pinjaman nasabah" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded-md border border-emerald-200 cursor-pointer">{DaftarKredit}</button>
         </div>
 
         <!-- Textarea Editor Template -->
         <textarea
           id="template-editor"
-          rows="5"
+          rows="9"
           class="w-full text-xs sm:text-sm border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-pegadaian-500 focus:border-pegadaian-500 leading-relaxed"
         ></textarea>
+
+        <!-- Template Pengingat 2 -->
+        <div class="mt-3 border border-slate-200 rounded-xl overflow-hidden">
+          <button type="button" data-onclick="toggleCutoffTemplate()" class="w-full flex items-center gap-2 px-3 py-2.5 bg-slate-50 hover:bg-slate-100 text-left cursor-pointer transition">
+            <span class="text-xs font-bold text-slate-800">Template akan cut off</span>
+            <span id="cutoff-rule-status"></span>
+            <span id="cutoff-template-chevron" class="ml-auto text-xs text-slate-400">▼</span>
+          </button>
+          <div id="cutoff-template-panel" class="hidden p-3 border-t border-slate-200">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="block text-xs font-semibold text-slate-600">Tanggal cut off
+                <input type="date" id="setting-cutoff-date" data-onchange="handleCutOffDateChange()" class="mt-1 block kt-field w-full min-h-[40px] px-3 text-[13.5px]" />
+              </label>
+              <label class="block text-xs font-semibold text-slate-600">Untuk jatuh tempo sampai dengan
+                <input type="date" id="setting-cutoff-jt" data-onchange="handleCutOffDateChange()" class="mt-1 block kt-field w-full min-h-[40px] px-3 text-[13.5px]" />
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-[#fdf3d3] rounded-lg px-3 py-2 my-3">
+              <p id="cutoff-rule-note" class="text-xs leading-snug flex-1 min-w-[14rem]"></p>
+              <button type="button" id="btn-clear-cutoff" data-onclick="clearManualCutOff()" class="hidden text-xs font-bold text-pegadaian-700 cursor-pointer py-1">Kosongkan tanggal</button>
+            </div>
+            <textarea id="template-editor-cutoff" rows="16" aria-label="Template akan cut off" data-oninput="recomputeAndRender(); saveSettingsToStorage();" class="w-full text-xs sm:text-sm border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-pegadaian-500 focus:border-pegadaian-500 leading-relaxed"></textarea>
+            <div class="flex flex-wrap items-start justify-between gap-2 mt-1.5">
+              <p class="text-xs text-slate-500 leading-snug flex-1 min-w-[14rem]"><code class="bg-slate-100 px-1 rounded">{CutOff}</code> diisi hari dan tanggal cut off. <code class="bg-slate-100 px-1 rounded">{InfoBayar}</code> menyesuaikan sendiri: pembayaran online sampai H-3, setelah itu ke outlet Pegadaian Konvensional mana pun. <code class="bg-slate-100 px-1 rounded">{SetelahCutOff}</code> berisi biaya tambahan dan syarat surat gadai asli, dan dikosongkan untuk Tabungan Emas.</p>
+              <button type="button" data-onclick="resetCutoffTemplate()" class="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer">Kembalikan bawaan</button>
+            </div>
+          </div>
+        </div>
 
         <!-- Pengaturan Cerdas Otomatis -->
         <div class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <!-- Sapaan Waktu -->
           <div>
-            <label for="setting-sapaan" class="block text-[11px] font-semibold text-slate-600 mb-1">Sapaan Waktu</label>
+            <label for="setting-sapaan" class="block text-xs font-semibold text-slate-600 mb-1">Sapaan Waktu</label>
             <select id="setting-sapaan" data-onchange="recomputeAndRender(); saveSettingsToStorage();" class="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 font-medium text-slate-700">
               <option value="auto">Otomatis (Sesuai Jam)</option>
               <option value="pagi">Selalu "pagi"</option>
@@ -669,7 +511,7 @@
 
           <!-- Batas Akhir Pembayaran Online -->
           <div id="sender-batas-container">
-            <label for="setting-batas-mode" class="block text-[11px] font-semibold text-slate-600 mb-1">Batas Akhir Online</label>
+            <label for="setting-batas-mode" class="block text-xs font-semibold text-slate-600 mb-1">Batas Akhir Online</label>
             <div class="flex gap-1.5">
               <select id="setting-batas-mode" data-onchange="handleBatasModeChange()" class="flex-1 min-w-0 text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 font-medium text-slate-700">
                 <option value="from_file">Otomatis per Produk</option>
@@ -694,275 +536,92 @@
                 class="hidden w-2/5 text-xs bg-white border border-slate-300 rounded-lg p-1.5 font-medium"
               />
             </div>
-            <p id="setting-batas-auto-hint" class="text-[10px] text-slate-400 mt-1">KCA +3 hari · Fleksi +15 hari · bisa diubah per baris</p>
+            <p id="setting-batas-auto-hint" class="text-xs text-slate-500 mt-1">KCA +3 hari, Fleksi +15 hari. Bisa diubah per nasabah di pratinjau pesan.</p>
           </div>
 
           <!-- Toggle Gabung Multi-Kredit -->
           <div class="flex flex-col justify-center">
-            <span class="block text-[11px] font-semibold text-slate-600 mb-1">Gabung Multi-Kredit</span>
+            <span class="block text-xs font-semibold text-slate-600 mb-1">Gabung Multi-Kredit</span>
             <label class="inline-flex items-center gap-2 cursor-pointer bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5">
               <input type="checkbox" id="setting-merge-credits" checked data-onchange="recomputeAndRender(); saveSettingsToStorage();" class="w-4 h-4 text-pegadaian-600 rounded focus:ring-pegadaian-500" />
               <span class="text-xs font-medium text-slate-700">Gabung jika data sama</span>
             </label>
           </div>
         </div>
-      </section>
-
-      <!-- SECTION 2: STATISTIK RINGKAS & TOOLBAR AKSI -->
-      <section data-tour="report" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
-        <div class="flex flex-col gap-4">
-          <!-- Penghitung pesan & pengingat jeda: kirim bertahap agar nomor WA unit tidak dibatasi -->
-          <div id="pacing-card" class="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl border px-3 sm:px-3.5 py-2.5 bg-gradient-to-r transition-colors from-pegadaian-50 to-white border-pegadaian-200">
-            <div class="flex items-center gap-3 flex-1 min-w-0 basis-full sm:basis-0">
-              <span id="pacing-icon" class="w-9 h-9 rounded-xl grid place-items-center shrink-0 text-white bg-pegadaian-600"></span>
-              <div class="shrink-0">
-                <div class="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Sesi ini</div>
-                <div class="text-lg font-bold leading-none whitespace-nowrap mt-0.5"><span id="pacing-count" class="text-pegadaian-800">0</span><span id="pacing-of" class="text-[13px] font-semibold text-slate-400"> / 20</span></div>
-              </div>
-              <div class="flex-1 min-w-0">
-                <div id="pacing-bar" class="flex gap-[3px] h-[7px]"></div>
-                <div id="pacing-hint" class="text-[11.5px] text-slate-600 mt-1.5 leading-snug"></div>
-              </div>
-            </div>
-            <div class="flex items-center gap-2 w-full sm:w-auto">
-              <span id="pacing-daily" class="text-[11px] font-semibold text-pegadaian-800 bg-pegadaian-100 rounded-full px-2.5 py-1 whitespace-nowrap">Hari ini: 0 terkirim</span>
-              <button type="button" data-onclick="openPacingSettings()" title="Atur jumlah pesan sebelum jeda dan lama jeda" class="ml-auto inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 whitespace-nowrap cursor-pointer">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" /></svg>
-                Atur jeda
-              </button>
-            </div>
-          </div>
-
-          <!-- Kartu Statistik (selalu satu baris penuh agar tidak terjepit toolbar di desktop) -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full">
-            <div class="bg-slate-50 border border-slate-200/70 rounded-xl px-3.5 py-2">
-              <div class="text-[11px] font-medium text-slate-500">Total Pesan Unik</div>
-              <div id="stat-total" class="text-lg font-bold text-slate-800">0</div>
-            </div>
-            <div class="bg-pegadaian-50 border border-pegadaian-200/70 rounded-xl px-3.5 py-2">
-              <div class="text-[11px] font-medium text-pegadaian-700">Belum Checklist</div>
-              <div id="stat-ready" class="text-lg font-bold text-pegadaian-700">0</div>
-            </div>
-            <div class="bg-blue-50 border border-blue-200/70 rounded-xl px-3.5 py-2">
-              <div class="text-[11px] font-medium text-blue-700">Sudah Checklist</div>
-              <div id="stat-sent" class="text-lg font-bold text-blue-700">0</div>
-            </div>
-            <button type="button" data-onclick="openPerbaikanPanel()" title="Buka Perbaikan Data" class="text-left bg-amber-50 hover:bg-amber-100/70 border border-amber-200/70 hover:border-amber-300 rounded-xl px-3.5 py-2 cursor-pointer transition">
-              <div class="text-[11px] font-medium text-amber-700">Nomor Bermasalah</div>
-              <div id="stat-invalid" class="text-lg font-bold text-amber-700">0</div>
-              <div class="text-[10.5px] font-semibold text-amber-700/90 -mt-0.5">Perbaiki data &rarr;</div>
-            </button>
-          </div>
-
-          <!-- Filter & Tombol Ekspor -->
-          <div class="flex flex-wrap items-center gap-2 lg:justify-end">
-            <div class="relative flex-1 sm:flex-initial">
-              <input
-                type="text"
-                id="search-input"
-                data-oninput="renderTable()"
-                placeholder="Cari nama / no. surat / HP..."
-                class="w-full sm:w-40 text-xs pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-pegadaian-500 focus:bg-white"
-              />
-              <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-
-            <select id="filter-status" data-onchange="renderTable()" class="text-xs py-2 px-3 bg-slate-50 border border-slate-300 rounded-xl font-medium text-slate-700">
-              <option value="all">Semua Status</option>
-              <option value="ready">Belum Checklist</option>
-              <option value="sent">Sudah Checklist (Terkirim)</option>
-              <option value="merged">Multi-Kredit Digabung</option>
-              <option value="invalid">Nomor Bermasalah</option>
-            </select>
-
-            <select
-              id="filter-produk"
-              data-onchange="handleProdukFilterChange()"
-              title="Filter Nomor Kredit (5 digit outlet + 2 digit tahun + 2 digit kode produk: 01 KCA, 12 Fleksi, 32 Tabungan Emas)"
-              class="text-xs py-2 px-3 bg-slate-50 border border-slate-300 rounded-xl font-medium text-slate-700"
-            >
-              <option value="all">Semua Produk (No. Kredit)</option>
-              <option value="kca">Gadai KCA (Kode 01)</option>
-              <option value="fleksi">Gadai Fleksi (Kode 12)</option>
-              <option value="emas">Gadai Tabungan Emas (Kode 32)</option>
-            </select>
-
-            <button
-              type="button"
-              data-onclick="resetSentHistory()"
-              title="Hapus semua tanda Checklist agar siap dikirim ulang"
-              class="text-xs font-medium text-slate-600 hover:text-rose-600 bg-slate-100 hover:bg-rose-50 px-3 py-2 rounded-xl transition cursor-pointer"
-            >
-              Reset Checklist
-            </button>
-
-            <button
-              type="button"
-              id="btn-clear-sender-data"
-              data-onclick="clearAllData()"
-              title="Kosongkan seluruh daftar nasabah di halaman Generator WA ini"
-              class="text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl transition cursor-pointer"
-            >
-              Kosongkan Daftar
-            </button>
-
-            <button
-              type="button"
-              id="btn-open-perbaikan"
-              data-onclick="openPerbaikanPanel()"
-              title="Daftar nasabah yang nomornya perlu diperbaiki saat datang ke outlet"
-              class="relative inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer whitespace-nowrap"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085" /></svg>
-              Perbaikan Data
-              <span id="perbaikan-badge" class="hidden ml-0.5 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold grid place-items-center">0</span>
-            </button>
-
-            <button
-              type="button"
-              data-onclick="exportExcelBlast()"
-              class="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-pegadaian-600 hover:bg-pegadaian-700 px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              Ekspor Excel
-            </button>
-          </div>
+        <div class="flex flex-wrap gap-x-6 mt-3 pt-2 border-t border-slate-100">
+          <button type="button" data-onclick="copyTemplateCode()" title="Salin template untuk dibagikan ke rekan kerja" class="kt-link min-h-[40px]">Salin template</button>
+          <button type="button" data-onclick="exportTemplateJSON()" title="Unduh file template (.json)" class="kt-link min-h-[40px]">Simpan ke file</button>
+          <label title="Muat file template (.json) dari rekan kerja" class="kt-link min-h-[40px] inline-flex items-center">Ambil dari file<input type="file" id="import-template-input" accept=".json" class="sr-only" /></label>
         </div>
       </section>
 
-      <!-- SECTION 3: TABEL DAFTAR NASABAH & LIVE WHATSAPP PREVIEW -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-        <!-- TABEL DAFTAR NASABAH INTERAKTIF (8 KOLOM) -->
-        <section data-tour="list" class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-pegadaian-100 text-pegadaian-700 font-bold text-sm flex items-center justify-center">2</span>
-              <div>
-                <h2 class="text-base font-bold text-slate-800">Daftar Nasabah &amp; Aksi Pengiriman</h2>
-                <p class="text-[11px] text-slate-500">Klik baris untuk pratinjau pesan • Centang Checklist menandai selesai</p>
-              </div>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <label for="sort-jatuh-tempo" class="text-[11px] font-semibold text-slate-600 whitespace-nowrap">Urutkan:</label>
-              <select
-                id="sort-jatuh-tempo"
-                data-onchange="renderTable(); scheduleSaveWorkspace(['main']);"
-                class="text-xs py-1.5 px-2.5 bg-slate-50 border border-slate-300 rounded-xl font-medium text-slate-700 focus:ring-2 focus:ring-pegadaian-500 focus:bg-white cursor-pointer"
-              >
-                <option value="default">Urutan Asli Data</option>
-                <option value="jt_asc">Jatuh Tempo Terdekat (Awal ↑)</option>
-                <option value="jt_nearest_today">Jatuh Tempo Terdekat Hari Ini</option>
-                <option value="jt_desc">Jatuh Tempo Terjauh (Akhir ↓)</option>
+      <div class="kt-dua mt-1">
+        <!-- Daftar nasabah per tanggal jatuh tempo -->
+        <section data-tour="list" class="min-w-0">
+          <div class="kt-listhead">
+            <div class="kt-num"><span id="list-count"></span> <button type="button" id="reminder-show-all" data-onclick="setReminderFilter('all')" class="hidden kt-link !text-[13px] ml-1 py-1">Tampilkan semua</button></div>
+            <div class="flex items-center gap-2 sm:gap-4">
+              <select id="filter-produk" data-onchange="handleProdukFilterChange()" aria-label="Saring produk" class="kt-sel">
+                <option value="all">Semua produk</option>
+                <option value="kca">Gadai KCA</option>
+                <option value="fleksi">Gadai Fleksi</option>
+                <option value="emas">Tabungan Emas</option>
+                <option value="merged">Beberapa surat</option>
+              </select>
+              <select id="sort-jatuh-tempo" data-onchange="renderTable(); scheduleSaveWorkspace(['main']);" aria-label="Urutkan jatuh tempo" class="kt-sel">
+                <option value="jt_asc">Paling awal</option>
+                <option value="jt_nearest_today">Dekat hari ini</option>
+                <option value="jt_desc">Paling akhir</option>
+                <option value="asli">Urutan laporan</option>
               </select>
             </div>
           </div>
-
-          <div class="overflow-x-auto max-h-[560px]">
-            <table class="w-full text-left border-collapse text-xs">
-              <thead class="bg-slate-50 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10">
-                <tr>
-                  <th class="py-3 px-3 text-center w-10">✓</th>
-                  <th class="py-3 px-3">Nasabah &amp; Kredit</th>
-                  <th class="py-3 px-3">Nomor WA</th>
-                  <th
-                    data-onclick="toggleJatuhTempoSort()"
-                    title="Klik untuk mengurutkan berdasarkan tanggal jatuh tempo"
-                    class="py-3 px-3 cursor-pointer select-none hover:bg-slate-100 transition whitespace-nowrap"
-                  >
-                    <span class="inline-flex items-center gap-1">
-                      <span>Jatuh Tempo</span>
-                      <span id="jt-sort-icon" class="text-[10px] text-slate-400">⇅</span>
-                    </span>
-                  </th>
-                  <th class="py-3 px-4 text-right">Aksi Kirim</th>
-                </tr>
-              </thead>
-              <tbody id="nasabah-tbody" class="divide-y divide-slate-100">
-                <tr>
-                  <td colspan="5" class="py-10 px-4 text-center text-slate-400 text-xs">
-                    Memuat daftar nasabah...
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <div id="nasabah-tbody" class="kt-num"></div>
         </section>
 
-        <!-- LIVE WHATSAPP PREVIEW (4 KOLOM) -->
-        <section data-tour="send" class="lg:col-span-4 lg:sticky lg:top-5 bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
-          <!-- WhatsApp Header Bar -->
-          <div class="bg-wa-header text-white px-4 py-3 flex items-center gap-3">
-            <div id="preview-avatar" class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center font-bold text-xs shrink-0">
-              PG
-            </div>
-            <div class="min-w-0 flex-1">
-              <div id="preview-recipient-name" class="text-sm font-bold truncate">Pratinjau Pesan WhatsApp</div>
-              <div id="preview-recipient-phone" class="text-[11px] text-emerald-100 truncate">Belum ada nasabah terpilih</div>
-            </div>
-          </div>
-
-          <!-- WhatsApp Chat Wallpaper & Bubble -->
-          <!-- mt-auto (bukan justify-end) agar pesan pendek tetap di bawah, tapi pesan panjang bisa digulir dari awal -->
-          <div id="preview-chat-area" class="wa-wallpaper p-4 min-h-[300px] max-h-[420px] overflow-y-auto flex flex-col">
-            <div class="mt-auto bg-wa-bubble text-slate-800 rounded-2xl rounded-tr-sm px-3.5 py-2.5 shadow-sm border border-emerald-200/70 max-w-full ml-4">
-              <div id="preview-bubble-text" class="text-xs sm:text-[13px] leading-relaxed break-words">
-                Silakan masukkan data nasabah di Halaman 1 (<strong>1. Sumber Data Nasabah</strong>) lalu klik <strong>"Lanjut ke Generator &amp; Pengirim WA"</strong>.
+        <!-- Pratinjau pesan: kolom kanan di komputer, lembar dari bawah di HP -->
+        <div id="preview-sheet" class="kt-lembar" data-onclick="if (event.target === this) closePreviewSheet()">
+          <section data-tour="send" class="kt-pv" aria-label="Pratinjau pesan">
+            <div class="kt-pvh">
+              <div class="min-w-0">
+                <div id="preview-recipient-name" class="kt-nama"></div>
+                <div id="preview-recipient-phone" class="kt-ket kt-num"></div>
               </div>
-              <div id="preview-time" class="text-[10px] text-slate-500 text-right mt-1.5 font-medium">
-                12:00 ✓✓
+              <button type="button" id="preview-btn-close" data-onclick="closePreviewSheet()" class="kt-tutup" aria-label="Tutup pratinjau"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true" class="w-5 h-5"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            </div>
+            <div id="preview-stage" class="hidden bg-[#fdf3d3] text-[13px] font-semibold px-[18px] py-2">Memakai template akan cut off</div>
+            <div class="kt-gulir" id="preview-scroll">
+              <div id="preview-chat-area" class="kt-chat">
+                <div class="kt-bub">
+                  <div id="preview-bubble-text"></div>
+                  <div id="preview-time" class="text-[11px] text-slate-600 text-right mt-1"></div>
+                </div>
+              </div>
+              <div id="preview-rinci" class="kt-rinci kt-num pt-1.5"></div>
+            </div>
+            <div class="kt-pvf border-t border-slate-100">
+              <a id="preview-btn-send" href="#" target="_blank" rel="noopener noreferrer" data-onclick="handlePreviewSendClick(event)" class="pacing-send kt-btn kt-pri">Kirim lewat WhatsApp</a>
+              <button type="button" id="preview-btn-fix" data-onclick="openPerbaikanFor()" class="hidden kt-btn kt-sec w-full min-h-[46px]">Perbaiki nomor</button>
+              <div class="lain">
+                <button type="button" id="preview-btn-copy" data-onclick="copySelectedMessage()" class="kt-link">Salin pesan</button>
+                <button type="button" id="preview-btn-nowa" data-onclick="toggleNoWaSelected()" title="Tandai jika WhatsApp menyatakan nomor ini tidak terdaftar. Tanda diingat untuk laporan berikutnya." class="kt-link bahaya">Nomor tidak ada WA</button>
               </div>
             </div>
-          </div>
-
-          <!-- Tombol Aksi Cepat di Bawah Pratinjau -->
-          <div class="p-3.5 bg-slate-50 border-t border-slate-200/80 flex items-center gap-2">
-            <button
-              type="button"
-              id="preview-btn-copy"
-              data-onclick="copySelectedMessage()"
-              class="flex-1 py-2.5 px-3 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition cursor-pointer disabled:opacity-40"
-            >
-              Salin Teks
-            </button>
-            <button
-              type="button"
-              id="preview-btn-nowa"
-              data-onclick="toggleNoWaSelected()"
-              title="Tandai jika WhatsApp menyatakan nomor ini tidak terdaftar. Tanda diingat untuk laporan berikutnya."
-              class="py-2.5 px-3 text-xs font-semibold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-xl transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-            >
-              Tidak Ada WA
-            </button>
-            <a
-              id="preview-btn-send"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-onclick="handlePreviewSendClick(event)"
-              class="pacing-send flex-1 py-2.5 px-3 text-xs font-semibold text-white bg-pegadaian-600 hover:bg-pegadaian-700 rounded-xl shadow-sm text-center transition"
-            >
-              Kirim via WhatsApp
-            </a>
-          </div>
-        </section>
-
+          </section>
+        </div>
       </div>
     </div>
   </main>
 
   <!-- FOOTER (Opsi A: ringkas & profesional) -->
-  <footer class="bg-white border-t border-slate-200 mt-4">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col md:flex-row md:items-center gap-4 text-center md:text-left">
+  <footer class="bg-white border-t border-[#d7e0da] mt-4">
+    <div class="kt-wrap py-5 flex flex-col md:flex-row md:items-center gap-4 text-center md:text-left">
       <div class="flex items-center justify-center md:justify-start gap-3">
         <img src="./icon-192.png?v=3" alt="" class="w-10 h-10 rounded-xl" />
         <div class="text-left leading-tight">
-          <div class="text-sm font-bold text-slate-800">Pegadaian WA Reminder</div>
-          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 16</span> · diperbarui 22 Des 2026</div>
+          <div class="text-sm font-bold text-slate-800">Kawal Tempo</div>
+          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.00.00</span> · diperbarui 27 Des 2026</div>
+          <div class="sm:hidden flex items-center gap-1.5 text-xs text-slate-500 mt-0.5"><span class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span class="save-status-text">Tersimpan otomatis</span></div>
         </div>
       </div>
       <div class="flex items-center justify-center gap-2 text-[11px] font-semibold">
@@ -975,7 +634,7 @@
         <button type="button" data-onclick="startTour()" class="inline-flex items-center gap-1.5 hover:text-pegadaian-700 cursor-pointer">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>Panduan</button>
         <button type="button" data-onclick="openInstallModal()" class="inline-flex items-center gap-1.5 hover:text-pegadaian-700 cursor-pointer">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>Install di HP</button>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>Pasang di perangkat</button>
         <button type="button" data-onclick="openSecurityModal()" class="inline-flex items-center gap-1.5 hover:text-pegadaian-700 cursor-pointer">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>Keamanan Data</button>
         <a href="https://github.com/fazadh-space/wa-reminder-pegadaian#readme" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-pegadaian-700">
@@ -985,7 +644,7 @@
       </nav>
     </div>
     <div class="border-t border-slate-100">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1 text-center text-[11px] text-slate-400">
+      <div class="kt-wrap py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1 text-center text-[11px] text-slate-400">
         <span>Data nasabah tidak pernah dikirim ke server mana pun.</span>
         <span>Designed by faza_dh</span>
       </div>
@@ -1065,7 +724,7 @@
         </div>
         <label class="flex items-center gap-2 mt-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:ring-2 focus-within:ring-pegadaian-500 focus-within:bg-white">
           <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input id="pd-search" type="search" data-oninput="renderPerbaikanPanel()" placeholder="Cari nama atau No. Surat…" class="flex-1 min-w-0 bg-transparent text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none" />
+          <input id="pd-search" type="search" data-oninput="renderPerbaikanPanel()" placeholder="Cari nama atau nomor HP…" class="flex-1 min-w-0 bg-transparent text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none" />
         </label>
         <div id="pd-chips" class="flex gap-1.5 mt-3 overflow-x-auto pb-0.5"></div>
       </div>
@@ -1129,7 +788,7 @@
           </label>
         </div>
         <div class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div class="text-[11.5px] text-slate-500 leading-snug sm:max-w-[16rem]">Template pesan, nama unit, pengaturan, tanda &ldquo;Tidak ada WA&rdquo;, dan catatan Perbaikan Data tidak ikut terhapus.</div>
+          <div class="text-[11.5px] text-slate-500 leading-snug sm:max-w-[16rem]">Template pesan, nama unit, pengaturan, tanda &ldquo;Tidak ada WA&rdquo;, catatan Perbaikan Data, dan riwayat kirim tidak ikut terhapus.</div>
           <button type="button" id="btn-wipe-customer-data" data-onclick="wipeCustomerDataConfirm()" class="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl px-3.5 py-2 whitespace-nowrap cursor-pointer">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg><span>Hapus data nasabah sekarang</span></button>
         </div>
@@ -1140,6 +799,14 @@
               <div class="text-[12px] text-slate-500 leading-snug"><span id="sec-perbaikan-summary">-</span> Terhapus otomatis: 30 hari setelah diperbarui di Passion, 90 hari bila belum.</div></div>
           </div>
           <button type="button" id="btn-wipe-perbaikan" data-onclick="wipePerbaikanConfirm()" class="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl px-3.5 py-2 whitespace-nowrap cursor-pointer shrink-0"><span>Hapus semua catatan perbaikan</span></button>
+        </div>
+        <div class="py-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <span class="w-9 h-9 rounded-xl bg-pegadaian-50 text-pegadaian-700 grid place-items-center shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" /></svg></span>
+            <div><div class="text-[13.5px] font-semibold text-slate-800">Riwayat kirim</div>
+              <div class="text-[12px] text-slate-500 leading-snug"><span id="sec-riwayat-summary">-</span> Isinya hanya No. Surat, tanggal jatuh tempo dan cut off, serta waktu kirim. Terhapus otomatis setelah cut off, atau 60 hari setelah jatuh tempo.</div></div>
+          </div>
+          <button type="button" id="btn-wipe-riwayat" data-onclick="wipeRiwayatConfirm()" class="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl px-3.5 py-2 whitespace-nowrap cursor-pointer shrink-0"><span>Hapus riwayat kirim</span></button>
         </div>
       </div>
     </div>
@@ -1380,7 +1047,7 @@
             <span class="w-6 h-6 rounded-full bg-pegadaian-700 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
             <div>
               <div class="font-bold text-slate-800">Konfirmasi dengan menekan "Install" / "Tambah"</div>
-              <p class="text-[11px] text-slate-600 mt-0.5">Ikon aplikasi <strong>Pegadaian WA</strong> akan otomatis terpasang di layar utama HP Anda.</p>
+              <p class="text-[11px] text-slate-600 mt-0.5">Ikon aplikasi <strong>Kawal Tempo</strong> akan otomatis terpasang di layar utama HP Anda.</p>
             </div>
           </div>
         </div>
@@ -1415,7 +1082,7 @@
             <span class="w-6 h-6 rounded-full bg-pegadaian-700 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
             <div>
               <div class="font-bold text-slate-800">Ketuk "Tambah" (Add) di pojok kanan atas</div>
-              <p class="text-[11px] text-slate-600 mt-0.5">Aplikasi <strong>Pegadaian WA</strong> langsung muncul di Home Screen iPhone/iPad Anda.</p>
+              <p class="text-[11px] text-slate-600 mt-0.5">Aplikasi <strong>Kawal Tempo</strong> langsung muncul di Home Screen iPhone/iPad Anda.</p>
             </div>
           </div>
         </div>
@@ -1440,7 +1107,7 @@
   </div>
 
   <!-- JAVASCRIPT APPLICATION LOGIC (dipisah ke file agar bisa memakai Content-Security-Policy ketat) -->
-  <script src="./assets/js/app.js?v=16"></script>
+  <script src="./assets/js/app.js?v=2.00.00"></script>
   <!-- Tur panduan (dibuat lokal, tanpa library luar) -->
   <div id="tour-root" class="tour-hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title">
     <div id="tour-blocker"></div>

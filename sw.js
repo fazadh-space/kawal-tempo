@@ -1,13 +1,17 @@
-/* Service Worker - Pegadaian WA Reminder & Konverter PDF */
-const APP_VERSION = 16;
+/* Service Worker - Kawal Tempo */
+const APP_VERSION = '2.00.00'; // besar.fitur.perbaikan
 const CACHE_NAME = 'pegadaian-wa-pwa-v' + APP_VERSION;
 // Ditampilkan di tombol "Apa yang baru?" pada spanduk pembaruan. Perbarui setiap rilis.
 const WHATS_NEW = [
-  'Perbaikan Data: catat nomor HP baru nasabah saat datang ke outlet (tombol di samping Ekspor Excel)',
-  'Nomor baru otomatis dipakai di laporan berikutnya bila belum diperbarui di Passion',
-  'Cetak daftar perbaikan untuk loket & ekspor Excel',
-  'Tombol "Beri Masukan" di footer: kirim saran atau kendala lewat Google Form',
-  'Penghitung pesan & pengingat jeda: kirim bertahap agar nomor WA unit tidak dibatasi (atur di "Atur jeda")'
+  'Nama baru: Kawal Tempo. Jaminan aman, Nasabah Tenang. Logo dan data Anda tetap sama',
+  'Tampilan baru: nasabah dikelompokkan menurut tanggal jatuh tempo',
+  'Tombol "Kirim WA" selalu terlihat di HP. Ketuk nama nasabah untuk membaca pesannya dulu',
+  'Laporan baru dicocokkan dengan riwayat kirim: yang sudah diingatkan atau tidak ada lagi di laporan tidak dikirimi ulang',
+  'Template baru untuk nasabah yang akan cut off: isi tanggalnya di "Ubah template pesan"',
+  'Kalimat lelang di template pesan diperhalus; template yang sudah Anda ubah sendiri tetap dipakai',
+  'Perbaikan data kini satu baris per orang (nama dan nomor HP yang sama)',
+  'Laporan dimasukkan lewat file PDF, Excel, atau CSV. Laporan kedua di hari yang sama: "Tambah file"',
+  'Nama unit diubah di bawah judul halaman Kirim pesan'
 ];
 const CORE_ASSETS = [
   './',
@@ -17,12 +21,13 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-192.png',
   './icon-maskable-512.png',
-  './assets/css/app.css?v=16',
-  './assets/js/app.js?v=16',
-  './assets/fonts/inter-latin-400-normal.woff2',
-  './assets/fonts/inter-latin-500-normal.woff2',
-  './assets/fonts/inter-latin-600-normal.woff2',
-  './assets/fonts/inter-latin-700-normal.woff2',
+  './assets/css/app.css?v=2.00.00',
+  './assets/js/app.js?v=2.00.00',
+  './assets/fonts/plus-jakarta-sans-latin-400-normal.woff2',
+  './assets/fonts/plus-jakarta-sans-latin-500-normal.woff2',
+  './assets/fonts/plus-jakarta-sans-latin-600-normal.woff2',
+  './assets/fonts/plus-jakarta-sans-latin-700-normal.woff2',
+  './assets/fonts/plus-jakarta-sans-latin-800-normal.woff2',
   './assets/vendor/pdf.min.js',
   './assets/vendor/pdf.worker.min.js',
   './assets/vendor/xlsx.full.min.js'
