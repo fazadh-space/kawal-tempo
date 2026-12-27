@@ -10,7 +10,9 @@
 
   <!-- PWA & Mobile App Meta Tags -->
   <meta name="application-name" content="Kawal Tempo" />
-  <meta name="description" content="Kawal Tempo: Jaminan aman, Nasabah Tenang. Aplikasi Pengingat Jatuh Tempo WhatsApp & Konverter PDF ke Excel Pegadaian (100% Lokal di Browser)" />
+  <!-- Belum dirilis ke publik: jangan tampil di mesin pencari. Hapus baris robots ini saat rilis. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="Kawal Tempo: Jaminan Aman, Nasabah Tenang. Aplikasi Pengingat Jatuh Tempo WhatsApp & Konverter PDF ke Excel Pegadaian (100% Lokal di Browser)" />
   <meta name="theme-color" content="#116947" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,7 +23,7 @@
   <link rel="apple-touch-icon" id="apple-touch-icon-link" href="./icon-192.png?v=3" />
 
   <!-- CSS aplikasi (Tailwind hasil build + font Plus Jakarta Sans lokal). Sumber: tailwind/input.css -->
-  <link rel="stylesheet" href="./assets/css/app.css?v=2.00.01" />
+  <link rel="stylesheet" href="./assets/css/app.css?v=2.00.02" />
   <!-- SheetJS (xlsx) v0.20.3 untuk baca & ekspor Excel/CSV (lokal) -->
   <script src="./assets/vendor/xlsx.full.min.js"></script>
   <!-- PDF.js v3.11.174 untuk ekstraksi koordinat PDF 100% lokal di browser -->
@@ -134,7 +136,7 @@
             </svg></div>
         <div class="min-w-0">
           <div class="kt-nm">Kawal <span>Tempo</span></div>
-          <div class="kt-tg">Jaminan aman, Nasabah Tenang</div>
+          <div class="kt-tg">Jaminan Aman, Nasabah Tenang</div>
         </div>
         <div class="kt-links">
           <span id="save-status-badge" class="kt-save"><span id="save-status-dot" class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span id="save-status-text" class="save-status-text">Tersimpan otomatis</span></span>
@@ -620,7 +622,7 @@
         <img src="./icon-192.png?v=3" alt="" class="w-10 h-10 rounded-xl" />
         <div class="text-left leading-tight">
           <div class="text-sm font-bold text-slate-800">Kawal Tempo</div>
-          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.00.01</span> · diperbarui 27 Des 2026</div>
+          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.00.02</span> · diperbarui 27 Des 2026</div>
           <div class="sm:hidden flex items-center gap-1.5 text-xs text-slate-500 mt-0.5"><span class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span class="save-status-text">Tersimpan otomatis</span></div>
         </div>
       </div>
@@ -1107,7 +1109,7 @@
   </div>
 
   <!-- JAVASCRIPT APPLICATION LOGIC (dipisah ke file agar bisa memakai Content-Security-Policy ketat) -->
-  <script src="./assets/js/app.js?v=2.00.01"></script>
+  <script src="./assets/js/app.js?v=2.00.02"></script>
   <!-- Tur panduan (dibuat lokal, tanpa library luar) -->
   <div id="tour-root" class="tour-hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title">
     <div id="tour-blocker"></div>

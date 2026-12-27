@@ -1,7 +1,7 @@
 {
   "name": "Kawal Tempo",
   "short_name": "Kawal Tempo",
-  "description": "Kawal Tempo: Jaminan aman, Nasabah Tenang. Aplikasi Pengingat Jatuh Tempo WhatsApp & Konverter PDF ke Excel Pegadaian (100% Lokal di Browser)",
+  "description": "Kawal Tempo: Jaminan Aman, Nasabah Tenang. Aplikasi Pengingat Jatuh Tempo WhatsApp & Konverter PDF ke Excel Pegadaian (100% Lokal di Browser)",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

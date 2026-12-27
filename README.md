@@ -1,6 +1,6 @@
 # Kawal Tempo
 
-**Jaminan aman, Nasabah Tenang.** Sebelumnya bernama *Pegadaian WA Reminder & Konverter PDF*.
+**Jaminan Aman, Nasabah Tenang.** Sebelumnya bernama *Pegadaian WA Reminder & Konverter PDF*.
 
 Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatuh tempo (PDF/Excel/CSV) menjadi tabel nasabah, lalu membuat dan mengirim pesan pengingat jatuh tempo lewat WhatsApp, satu per satu dan dengan checklist.
 
@@ -158,6 +158,8 @@ python3 -m http.server 8000
 
 **Teks versi di footer:** perbarui juga baris `Versi … · diperbarui …` di footer `index.html` (angka di dalam `<span id="app-version-text">` dipakai juga sebagai isian *Versi aplikasi* di Google Form masukan), samakan dengan `APP_VERSION` di `sw.js`.
 
+**Sebelum dirilis ke publik:** hapus baris `<meta name="robots" content="noindex, nofollow" />` di `index.html` agar aplikasi bisa muncul di pencarian Google.
+
 **Menaikkan versi:** di `sw.js`, ubah `APP_VERSION` (nama cache ikut berubah otomatis) dengan format `x.xx.xx`: angka pertama untuk perubahan besar, dua angka tengah untuk fitur baru (`2.00.00` → `2.01.00`), dua angka terakhir untuk perbaikan kecil (`2.00.00` → `2.00.01`). Versi 16 ke bawah memakai angka tunggal; setelah Versi 16 langsung `2.00.00`. Selanjutnya, samakan angka itu di `?v=` dan footer, dan isi daftar `WHATS_NEW` dengan perubahan versi tersebut. Perangkat yang sudah memakai aplikasi akan melihat spanduk **Versi baru tersedia** beserta daftar itu, lalu cukup menekan **Muat ulang sekarang**. Tanpa menaikkan `APP_VERSION`, perangkat bisa tetap memakai versi lama.
 
 ### Build ulang CSS Tailwind
@@ -169,7 +171,7 @@ npm install
 npm run build:css
 ```
 
-Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.00.01">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
+Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.00.02">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
 
 > **Content-Security-Policy:** jangan menambah `onclick="…"`, `<script>` di dalam HTML, atau skrip/CSS dari situs lain, karena akan diblokir browser. Pakai `data-onclick="namaFungsi('teks', this.dataset.key)"` (fungsi harus berupa `function` biasa di `app.js`) atau `addEventListener`.
 

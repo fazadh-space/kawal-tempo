@@ -1,9 +1,9 @@
 /* Service Worker - Kawal Tempo */
-const APP_VERSION = '2.00.01'; // besar.fitur.perbaikan
+const APP_VERSION = '2.00.02'; // besar.fitur.perbaikan
 const CACHE_NAME = 'pegadaian-wa-pwa-v' + APP_VERSION;
 // Ditampilkan di tombol "Apa yang baru?" pada spanduk pembaruan. Perbarui setiap rilis.
 const WHATS_NEW = [
-  'Alamat baru: fazadh-space.github.io/kawal-tempo'
+  'Penulisan slogan disamakan: Jaminan Aman, Nasabah Tenang'
 ];
 const CORE_ASSETS = [
   './',
@@ -13,8 +13,8 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-192.png',
   './icon-maskable-512.png',
-  './assets/css/app.css?v=2.00.01',
-  './assets/js/app.js?v=2.00.01',
+  './assets/css/app.css?v=2.00.02',
+  './assets/js/app.js?v=2.00.02',
   './assets/fonts/plus-jakarta-sans-latin-400-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-500-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-600-normal.woff2',
