@@ -21,7 +21,7 @@
   <link rel="apple-touch-icon" id="apple-touch-icon-link" href="./icon-192.png?v=3" />
 
   <!-- CSS aplikasi (Tailwind hasil build + font Plus Jakarta Sans lokal). Sumber: tailwind/input.css -->
-  <link rel="stylesheet" href="./assets/css/app.css?v=2.00.00" />
+  <link rel="stylesheet" href="./assets/css/app.css?v=2.00.01" />
   <!-- SheetJS (xlsx) v0.20.3 untuk baca & ekspor Excel/CSV (lokal) -->
   <script src="./assets/vendor/xlsx.full.min.js"></script>
   <!-- PDF.js v3.11.174 untuk ekstraksi koordinat PDF 100% lokal di browser -->
@@ -620,7 +620,7 @@
         <img src="./icon-192.png?v=3" alt="" class="w-10 h-10 rounded-xl" />
         <div class="text-left leading-tight">
           <div class="text-sm font-bold text-slate-800">Kawal Tempo</div>
-          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.00.00</span> · diperbarui 27 Des 2026</div>
+          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.00.01</span> · diperbarui 27 Des 2026</div>
           <div class="sm:hidden flex items-center gap-1.5 text-xs text-slate-500 mt-0.5"><span class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span class="save-status-text">Tersimpan otomatis</span></div>
         </div>
       </div>
@@ -637,7 +637,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>Pasang di perangkat</button>
         <button type="button" data-onclick="openSecurityModal()" class="inline-flex items-center gap-1.5 hover:text-pegadaian-700 cursor-pointer">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>Keamanan Data</button>
-        <a href="https://github.com/fazadh-space/wa-reminder-pegadaian#readme" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-pegadaian-700">
+        <a href="https://github.com/fazadh-space/kawal-tempo#readme" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-pegadaian-700">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>Petunjuk</a>
         <button type="button" data-onclick="openFeedbackModal()" class="inline-flex items-center gap-1.5 text-pegadaian-800 bg-pegadaian-50 border border-pegadaian-200 hover:bg-pegadaian-100 rounded-full px-3 py-1.5 cursor-pointer">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>Beri Masukan</button>
@@ -1107,7 +1107,7 @@
   </div>
 
   <!-- JAVASCRIPT APPLICATION LOGIC (dipisah ke file agar bisa memakai Content-Security-Policy ketat) -->
-  <script src="./assets/js/app.js?v=2.00.00"></script>
+  <script src="./assets/js/app.js?v=2.00.01"></script>
   <!-- Tur panduan (dibuat lokal, tanpa library luar) -->
   <div id="tour-root" class="tour-hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title">
     <div id="tour-blocker"></div>

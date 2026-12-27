@@ -169,7 +169,7 @@ npm install
 npm run build:css
 ```
 
-Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.00.00">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
+Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.00.01">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
 
 > **Content-Security-Policy:** jangan menambah `onclick="…"`, `<script>` di dalam HTML, atau skrip/CSS dari situs lain, karena akan diblokir browser. Pakai `data-onclick="namaFungsi('teks', this.dataset.key)"` (fungsi harus berupa `function` biasa di `app.js`) atau `addEventListener`.
 

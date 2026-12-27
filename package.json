@@ -1,5 +1,5 @@
 {
-  "name": "wa-reminder-pegadaian",
+  "name": "kawal-tempo",
   "private": true,
   "description": "Build tool untuk CSS aplikasi (tidak dibutuhkan saat aplikasi berjalan).",
   "scripts": {

@@ -1,17 +1,9 @@
 /* Service Worker - Kawal Tempo */
-const APP_VERSION = '2.00.00'; // besar.fitur.perbaikan
+const APP_VERSION = '2.00.01'; // besar.fitur.perbaikan
 const CACHE_NAME = 'pegadaian-wa-pwa-v' + APP_VERSION;
 // Ditampilkan di tombol "Apa yang baru?" pada spanduk pembaruan. Perbarui setiap rilis.
 const WHATS_NEW = [
-  'Nama baru: Kawal Tempo. Jaminan aman, Nasabah Tenang. Logo dan data Anda tetap sama',
-  'Tampilan baru: nasabah dikelompokkan menurut tanggal jatuh tempo',
-  'Tombol "Kirim WA" selalu terlihat di HP. Ketuk nama nasabah untuk membaca pesannya dulu',
-  'Laporan baru dicocokkan dengan riwayat kirim: yang sudah diingatkan atau tidak ada lagi di laporan tidak dikirimi ulang',
-  'Template baru untuk nasabah yang akan cut off: isi tanggalnya di "Ubah template pesan"',
-  'Kalimat lelang di template pesan diperhalus; template yang sudah Anda ubah sendiri tetap dipakai',
-  'Perbaikan data kini satu baris per orang (nama dan nomor HP yang sama)',
-  'Laporan dimasukkan lewat file PDF, Excel, atau CSV. Laporan kedua di hari yang sama: "Tambah file"',
-  'Nama unit diubah di bawah judul halaman Kirim pesan'
+  'Alamat baru: fazadh-space.github.io/kawal-tempo'
 ];
 const CORE_ASSETS = [
   './',
@@ -21,8 +13,8 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-192.png',
   './icon-maskable-512.png',
-  './assets/css/app.css?v=2.00.00',
-  './assets/js/app.js?v=2.00.00',
+  './assets/css/app.css?v=2.00.01',
+  './assets/js/app.js?v=2.00.01',
   './assets/fonts/plus-jakarta-sans-latin-400-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-500-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-600-normal.woff2',
@@ -65,7 +57,8 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          // Hanya cache aplikasi ini; aplikasi lain di alamat github.io yang sama tidak disentuh
+          .filter((key) => key.startsWith('pegadaian-wa-pwa-') && key !== CACHE_NAME)
           .map((oldKey) => caches.delete(oldKey))
       )
     )
