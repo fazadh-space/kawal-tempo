@@ -23,7 +23,7 @@
   <link rel="apple-touch-icon" id="apple-touch-icon-link" href="./icon-192.png?v=3" />
 
   <!-- CSS aplikasi (Tailwind hasil build + font Plus Jakarta Sans lokal). Sumber: tailwind/input.css -->
-  <link rel="stylesheet" href="./assets/css/app.css?v=2.00.02" />
+  <link rel="stylesheet" href="./assets/css/app.css?v=2.01.00" />
   <!-- SheetJS (xlsx) v0.20.3 untuk baca & ekspor Excel/CSV (lokal) -->
   <script src="./assets/vendor/xlsx.full.min.js"></script>
   <!-- PDF.js v3.11.174 untuk ekstraksi koordinat PDF 100% lokal di browser -->
@@ -426,7 +426,7 @@
             class="text-left p-2.5 rounded-xl border-2 border-pegadaian-600 bg-pegadaian-50/70 transition cursor-pointer"
           >
             <div class="text-xs font-bold text-pegadaian-800">Gadai KCA</div>
-            <div class="text-xs text-slate-600 mt-0.5">Dengan Batas Akhir (+3 hr) &amp; info lelang barang</div>
+            <div class="text-xs text-slate-600 mt-0.5">Dengan batas akhir (H-3 cut off) &amp; info lelang barang</div>
           </button>
 
           <button
@@ -436,7 +436,7 @@
             class="text-left p-2.5 rounded-xl border border-slate-200 hover:border-pegadaian-400 bg-white transition cursor-pointer"
           >
             <div class="text-xs font-bold text-slate-800">Gadai Fleksi</div>
-            <div class="text-xs text-slate-500 mt-0.5">Dengan Batas Akhir (+15 hr) &amp; info lelang barang</div>
+            <div class="text-xs text-slate-500 mt-0.5">Dengan batas akhir (H-3 cut off) &amp; info lelang barang</div>
           </button>
 
           <button
@@ -456,7 +456,7 @@
           <button type="button" data-onclick="insertVariable('{Sapaan}')" title="Sapaan waktu (pagi / siang / sore)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Sapaan}</button>
           <button type="button" data-onclick="insertVariable('{Nama}')" title="Nama lengkap nasabah" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Nama}</button>
           <button type="button" data-onclick="insertVariable('{Unit}')" title="Nama Unit / Cabang Pegadaian" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Unit}</button>
-          <button type="button" data-onclick="insertVariable('{Produk}')" title="Nama produk (Gadai KCA / Gadai Fleksi / Gadai Tabungan Emas)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Produk}</button>
+          <button type="button" data-onclick="insertVariable('{Produk}')" title="Nama produk sesuai barangnya (Gadai Emas / Gadai Elektronik / Gadai Tabungan Emas)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{Produk}</button>
           <button type="button" data-onclick="insertVariable('{StatusJT}')" title="Status jatuh tempo (akan / hari ini / telah jatuh tempo pada tanggal)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{StatusJT}</button>
           <button type="button" data-onclick="insertVariable('{JatuhTempo}')" title="Tanggal jatuh tempo format lengkap (contoh: 2 Desember 2026)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{JatuhTempo}</button>
           <button type="button" id="chip-batas-akhir" data-onclick="insertVariable('{BatasAkhir}')" title="Tanggal batas akhir pembayaran online (contoh: 05-12-2026)" class="text-xs bg-slate-100 hover:bg-pegadaian-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200 cursor-pointer">{BatasAkhir}</button>
@@ -472,28 +472,42 @@
 
         <!-- Template Pengingat 2 -->
         <div class="mt-3 border border-slate-200 rounded-xl overflow-hidden">
-          <button type="button" data-onclick="toggleCutoffTemplate()" class="w-full flex items-center gap-2 px-3 py-2.5 bg-slate-50 hover:bg-slate-100 text-left cursor-pointer transition">
-            <span class="text-xs font-bold text-slate-800">Template akan cut off</span>
-            <span id="cutoff-rule-status"></span>
+          <button type="button" data-onclick="toggleCutoffTemplate()" class="w-full flex items-center gap-2 px-3 min-h-[44px] bg-slate-50 hover:bg-slate-100 text-left cursor-pointer transition">
+            <span class="text-[13.5px] font-bold text-slate-800">Template akan cut off</span>
+            <span id="cutoff-rule-status" class="text-[13px] text-slate-500"></span>
             <span id="cutoff-template-chevron" class="ml-auto text-xs text-slate-400">▼</span>
           </button>
-          <div id="cutoff-template-panel" class="hidden p-3 border-t border-slate-200">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="block text-xs font-semibold text-slate-600">Tanggal cut off
-                <input type="date" id="setting-cutoff-date" data-onchange="handleCutOffDateChange()" class="mt-1 block kt-field w-full min-h-[40px] px-3 text-[13.5px]" />
-              </label>
-              <label class="block text-xs font-semibold text-slate-600">Untuk jatuh tempo sampai dengan
-                <input type="date" id="setting-cutoff-jt" data-onchange="handleCutOffDateChange()" class="mt-1 block kt-field w-full min-h-[40px] px-3 text-[13.5px]" />
-              </label>
+          <div id="cutoff-template-panel" class="hidden px-3 pt-3.5 pb-1 border-t border-slate-200">
+            <div id="cutoff-row-auto"><div class="sm:flex sm:gap-4 text-[13.5px] leading-snug mb-4">
+              <div class="font-bold text-slate-800 sm:w-32 shrink-0">KCA dan Fleksi</div>
+              <p id="cutoff-auto-note" class="text-slate-600"></p>
+            </div></div>
+            <div class="sm:flex sm:gap-4 text-[13.5px] leading-snug">
+              <div id="cutoff-target" class="font-bold text-slate-800 sm:w-32 shrink-0 sm:pt-2.5"></div>
+              <div class="flex-1 min-w-0 mt-2 sm:mt-0">
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+                  <div id="cutoff-quick" class="flex gap-2"></div>
+                  <label id="cutoff-date-wrap" class="flex items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Tanggal cut off</span>
+                    <input type="date" id="setting-cutoff-date" data-onchange="handleCutOffDateChange()" class="kt-field min-h-[40px] px-3 text-[13.5px]" />
+                  </label>
+                  <label id="cutoff-jt-wrap" class="flex items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Jatuh tempo sampai</span>
+                    <input type="date" id="setting-cutoff-jt" data-onchange="handleCutOffDateChange()" class="kt-field min-h-[40px] px-3 text-[13.5px]" />
+                  </label>
+                </div>
+                <p id="cutoff-rule-note" class="text-slate-600 mt-2.5"></p>
+              </div>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-[#fdf3d3] rounded-lg px-3 py-2 my-3">
-              <p id="cutoff-rule-note" class="text-xs leading-snug flex-1 min-w-[14rem]"></p>
-              <button type="button" id="btn-clear-cutoff" data-onclick="clearManualCutOff()" class="hidden text-xs font-bold text-pegadaian-700 cursor-pointer py-1">Kosongkan tanggal</button>
+            <input type="checkbox" id="setting-cutoff-semua" class="hidden" tabindex="-1" aria-hidden="true" />
+            <div class="flex flex-wrap gap-x-6 mt-2 text-[13px] font-bold text-pegadaian-700">
+              <button type="button" id="btn-cutoff-text" data-onclick="toggleCutoffText()" aria-expanded="false" class="min-h-[44px] cursor-pointer">Ubah kalimat pesan</button>
+              <button type="button" id="btn-cutoff-semua" data-onclick="toggleCutOffSemua()" class="min-h-[44px] cursor-pointer"></button>
             </div>
-            <textarea id="template-editor-cutoff" rows="16" aria-label="Template akan cut off" data-oninput="recomputeAndRender(); saveSettingsToStorage();" class="w-full text-xs sm:text-sm border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-pegadaian-500 focus:border-pegadaian-500 leading-relaxed"></textarea>
-            <div class="flex flex-wrap items-start justify-between gap-2 mt-1.5">
-              <p class="text-xs text-slate-500 leading-snug flex-1 min-w-[14rem]"><code class="bg-slate-100 px-1 rounded">{CutOff}</code> diisi hari dan tanggal cut off. <code class="bg-slate-100 px-1 rounded">{InfoBayar}</code> menyesuaikan sendiri: pembayaran online sampai H-3, setelah itu ke outlet Pegadaian Konvensional mana pun. <code class="bg-slate-100 px-1 rounded">{SetelahCutOff}</code> berisi biaya tambahan dan syarat surat gadai asli, dan dikosongkan untuk Tabungan Emas.</p>
-              <button type="button" data-onclick="resetCutoffTemplate()" class="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer">Kembalikan bawaan</button>
+            <div id="cutoff-text-wrap" class="hidden pb-2">
+              <textarea id="template-editor-cutoff" rows="16" aria-label="Template akan cut off" data-oninput="recomputeAndRender(); saveSettingsToStorage();" class="w-full text-xs sm:text-sm border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-pegadaian-500 focus:border-pegadaian-500 leading-relaxed"></textarea>
+              <div class="flex flex-wrap items-start justify-between gap-2 mt-1.5">
+                <p class="text-xs text-slate-500 leading-snug flex-1 min-w-[14rem]"><code class="bg-slate-100 px-1 rounded">{CutOff}</code> hari terakhir membayar di outlet. <code class="bg-slate-100 px-1 rounded">{InfoBayar}</code> cara membayar, online atau outlet. <code class="bg-slate-100 px-1 rounded">{SetelahCutOff}</code> biaya dan syarat setelah lewat cut off, kosong untuk Tabungan Emas.</p>
+                <button type="button" data-onclick="resetCutoffTemplate()" class="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer">Kembalikan bawaan</button>
+              </div>
             </div>
           </div>
         </div>
@@ -538,7 +552,7 @@
                 class="hidden w-2/5 text-xs bg-white border border-slate-300 rounded-lg p-1.5 font-medium"
               />
             </div>
-            <p id="setting-batas-auto-hint" class="text-xs text-slate-500 mt-1">KCA +3 hari, Fleksi +15 hari. Bisa diubah per nasabah di pratinjau pesan.</p>
+            <p id="setting-batas-auto-hint" class="text-xs text-slate-500 mt-1">KCA dan Fleksi: H-3 sebelum cut off. Bila tanggal kredit tidak ada di data, dipakai jatuh tempo +3 hari (KCA) atau +15 hari (Fleksi). Bisa diubah per nasabah di pratinjau pesan.</p>
           </div>
 
           <!-- Toggle Gabung Multi-Kredit -->
@@ -622,7 +636,7 @@
         <img src="./icon-192.png?v=3" alt="" class="w-10 h-10 rounded-xl" />
         <div class="text-left leading-tight">
           <div class="text-sm font-bold text-slate-800">Kawal Tempo</div>
-          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.00.02</span> · diperbarui 27 Des 2026</div>
+          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.01.00</span> · diperbarui 28 Des 2026</div>
           <div class="sm:hidden flex items-center gap-1.5 text-xs text-slate-500 mt-0.5"><span class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span class="save-status-text">Tersimpan otomatis</span></div>
         </div>
       </div>
@@ -1109,7 +1123,7 @@
   </div>
 
   <!-- JAVASCRIPT APPLICATION LOGIC (dipisah ke file agar bisa memakai Content-Security-Policy ketat) -->
-  <script src="./assets/js/app.js?v=2.00.02"></script>
+  <script src="./assets/js/app.js?v=2.01.00"></script>
   <!-- Tur panduan (dibuat lokal, tanpa library luar) -->
   <div id="tour-root" class="tour-hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title">
     <div id="tour-blocker"></div>

@@ -16,7 +16,7 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
 - 3 jenis produk: **Gadai KCA**, **Gadai Fleksi**, **Gadai Tabungan Emas**, dikenali **otomatis** dari kode produk di No. Surat (`01` = KCA, `12` = Fleksi, `32` = Tabungan Emas) dan boleh dicampur dalam satu unggahan. Jika No. Surat tidak memuat kode produk, aplikasi memakai nama file (mis. `…Flexy…`, `…Emas…`), lalu Gadai KCA sebagai anggapan awal
 - Setelah file dibaca tampil ringkasan "N surat siap dijadikan pesan" (jumlah per produk dan uang pinjaman) dengan satu tombol **Lanjut kirim pesan**
 - **Tambah file** menggabungkan laporan PDF lain di hari yang sama; surat yang sama tidak dihitung dua kali
-- Batas akhir pembayaran dihitung **otomatis per produk** (KCA +3 hari, Fleksi +15 hari, Tabungan Emas tanpa batas akhir) dan bisa diubah per baris lewat **Tampilkan semua kolom**
+- Batas akhir pembayaran dihitung **otomatis per produk** (KCA dan Fleksi H-3 sebelum cut off, Tabungan Emas tanpa batas akhir; bila tanggal kredit tidak ada: KCA +3 hari, Fleksi +15 hari) dan bisa diubah per baris lewat **Tampilkan semua kolom**
 - **Atur kolom** muncul otomatis saat data Excel/CSV dimuat, untuk membetulkan kolom yang salah terbaca
 - Ekspor data campuran diberi nama `Data_Jatuh_Tempo_CAMPURAN_<tanggal>`
 - Tabel **Isi laporan** yang bisa diubah langsung (di HP: ketuk nasabahnya), ekspor ke CSV / Excel
@@ -25,7 +25,7 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
 - Daftar nasabah dikelompokkan menurut tanggal jatuh tempo: merah = lewat, emas = hari ini. Yang akan cut off selalu di atas
 - Ketuk nama nasabah untuk membaca pesannya: panel di kanan (komputer) atau lembar dari bawah (HP). Di sana juga ada batas akhir, pilihan nomor kedua, **Salin pesan**, dan **Nomor tidak ada WA**
 - Nama unit diubah langsung di bawah judul halaman
-- **Ubah template pesan** (di HP: menu titik tiga): template per produk dengan variabel: `{Sapaan}`, `{Nama}`, `{Unit}`, `{Produk}`, `{StatusJT}`, `{JatuhTempo}`, `{BatasAkhir}`, `{DaftarKredit}`
+- **Ubah template pesan** (di HP: menu titik tiga): template per produk (`{Produk}` diisi nama yang dikenal nasabah sesuai barangnya, misalnya Gadai Emas atau Gadai Elektronik, dibaca dari kolom Rubrik dan Barang Jaminan) dengan variabel: `{Sapaan}`, `{Nama}`, `{Unit}`, `{Produk}`, `{StatusJT}`, `{JatuhTempo}`, `{BatasAkhir}`, `{DaftarKredit}`
 - Pengaturan **Batas Akhir Online**: *Otomatis per Produk* (bawaan), *Semua +N Hari*, atau *Tgl Tetap*; pilihan ini tetap dipertahankan saat laporan baru dimasukkan
 - Penggabungan beberapa kredit milik nasabah yang sama menjadi satu pesan
 - Deteksi nomor HP (format `08…`, `628…`, `+62…`), pilihan HP ke-2 (otomatis dipakai jika HP ke-1 bermasalah)
@@ -52,7 +52,7 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
 - Progres tersimpan otomatis di perangkat (IndexedDB)
 - Notifikasi **Versi baru tersedia**: setelah pembaruan diunggah, petugas melihat spanduk (di HP berupa kotak di bawah layar) dengan tombol **Muat ulang sekarang** dan daftar **Apa yang baru?**
 - **Riwayat kirim**: laporan PDF baru dicocokkan per No. Surat. Nasabah yang sudah diingatkan di hari sebelumnya bertanda "Diingatkan" beserta tanggalnya, dan nasabah yang tidak ada lagi di laporan terbaru tidak dikirimi
-- **Template akan cut off**: petugas mengisi *Tanggal cut off* dan *Untuk jatuh tempo sampai dengan* di panel template, lalu nasabah yang termasuk otomatis memakai template ini dan naik ke atas daftar. Tidak dipakai lagi setelah tanggalnya lewat. Bila `cutOffRule` di `assets/js/app.js` sudah diisi sesuai SE, tanggal dihitung otomatis mulai H-4
+- **Template akan cut off**: petugas mengisi *Tanggal cut off* dan *Untuk jatuh tempo sampai dengan* di panel template, lalu nasabah yang termasuk otomatis memakai template ini dan naik ke atas daftar. Tidak dipakai lagi setelah tanggalnya lewat. Untuk KCA dan Fleksi, tanggal cut off (3 dan 18) dihitung otomatis dari tanggal kredit lewat `cutOffRule` di `assets/js/app.js`, dan template ini aktif mulai H-4. Pengisian manual hanya untuk Tabungan Emas; tekan *Jadwal diubah pusat?* bila tanggalnya berubah untuk semua produk
 - Peringatan bila laporan tidak diunduh hari ini (dibaca dari penanda waktu di nama file RPT)
 - Menu **Keamanan Data** di footer (lihat [Privasi & keamanan data](#privasi--keamanan-data))
 - Tombol **Beri Masukan** di footer: pilih bintang & jenis masukan, lalu Google Form terbuka di tab baru dengan rating, jenis masukan, perangkat (HP Android / iPhone / Komputer/Laptop), dan versi aplikasi sudah terisi. Jawaban masuk ke Google Sheets rekap admin
@@ -99,7 +99,7 @@ Nomor dicek otomatis saat data dimuat. Nomor yang bermasalah masuk kategori **No
 - Daftar nomor bertanda **Tidak ada WA** (hanya nomor dan tanggal ditandai, tanpa nama) disimpan terpisah dan tidak ikut terhapus oleh **Kosongkan Daftar**. Untuk menghapusnya, hapus data situs di pengaturan browser.
 - Pesan WhatsApp dikirim oleh pengguna sendiri lewat aplikasi WhatsApp (`wa.me`); aplikasi ini tidak mengirim pesan otomatis.
 - **Catatan Perbaikan Data** disimpan di perangkat dengan data seperlunya saja: nama, No. Surat, produk, tanggal jatuh tempo, nomor lama, alasan, nomor baru, dan status Passion. Alamat, uang pinjaman/taksiran/sewa modal, barang jaminan, dan isi pesan **tidak** disimpan. Catatan terhapus otomatis **30 hari** setelah diperbarui di Passion, atau **90 hari** bila belum; bisa juga dihapus semua dari menu **Keamanan Data**. Catatan tidak ikut terhapus oleh *Hapus data nasabah sekarang*.
-- **Riwayat kirim** hanya menyimpan No. Surat, tanggal jatuh tempo, waktu kirim, dan tanggal cut off (bila aturannya sudah diisi), tanpa nama, nomor HP, atau isi pesan. Terhapus otomatis setelah cut off, atau 60 hari setelah jatuh tempo bila tanggal cut off belum diketahui. Tidak ikut terhapus oleh *Kosongkan Daftar*; bisa dihapus dari menu **Keamanan Data**.
+- **Riwayat kirim** hanya menyimpan No. Surat, tanggal jatuh tempo, waktu kirim, dan tanggal cut off, tanpa nama, nomor HP, atau isi pesan. Terhapus otomatis setelah cut off, atau 60 hari setelah jatuh tempo bila tanggal cut off belum diketahui. Tidak ikut terhapus oleh *Kosongkan Daftar*; bisa dihapus dari menu **Keamanan Data**.
 - **Penghitung pesan & pengingat jeda** hanya menyimpan angka hitungan dan pengaturan jeda di perangkat (bagian `pacing` di IndexedDB), tanpa nama, nomor, atau isi pesan nasabah.
 - **Beri Masukan** hanya membuka tautan Google Form; aplikasi tidak mengirim data apa pun. Form dan jendela masukan mengingatkan agar tidak menulis data nasabah.
 - Pembaca PDF dijalankan dengan `isEvalSupported: false` (mitigasi CVE-2024-4367).
@@ -171,7 +171,7 @@ npm install
 npm run build:css
 ```
 
-Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.00.02">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
+Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.01.00">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
 
 > **Content-Security-Policy:** jangan menambah `onclick="…"`, `<script>` di dalam HTML, atau skrip/CSS dari situs lain, karena akan diblokir browser. Pakai `data-onclick="namaFungsi('teks', this.dataset.key)"` (fungsi harus berupa `function` biasa di `app.js`) atau `addEventListener`.
 

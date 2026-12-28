@@ -1,9 +1,12 @@
 /* Service Worker - Kawal Tempo */
-const APP_VERSION = '2.00.02'; // besar.fitur.perbaikan
+const APP_VERSION = '2.01.00'; // besar.fitur.perbaikan
 const CACHE_NAME = 'pegadaian-wa-pwa-v' + APP_VERSION;
 // Ditampilkan di tombol "Apa yang baru?" pada spanduk pembaruan. Perbarui setiap rilis.
 const WHATS_NEW = [
-  'Penulisan slogan disamakan: Jaminan Aman, Nasabah Tenang'
+  'Tanggal cut off KCA dan Fleksi dihitung otomatis, dan nasabahnya masuk "Akan cut off" mulai H-4',
+  'Batas pembayaran online mengikuti cut off (H-3), bukan lagi +3 atau +15 hari',
+  'Pesan menyebut Gadai Emas atau Gadai Elektronik sesuai barangnya',
+  'Tanggal cut off Tabungan Emas dipilih petugas, tanpa mengubah hitungan produk lain'
 ];
 const CORE_ASSETS = [
   './',
@@ -13,8 +16,8 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-192.png',
   './icon-maskable-512.png',
-  './assets/css/app.css?v=2.00.02',
-  './assets/js/app.js?v=2.00.02',
+  './assets/css/app.css?v=2.01.00',
+  './assets/js/app.js?v=2.01.00',
   './assets/fonts/plus-jakarta-sans-latin-400-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-500-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-600-normal.woff2',
