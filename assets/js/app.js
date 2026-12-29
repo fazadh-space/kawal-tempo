@@ -1120,6 +1120,7 @@ function scheduleSaveWorkspace(sections = ['main']) {
           activeSourceSubTab: state.activeSourceSubTab,
           targetType: state.converter.targetType,
           fileNames: state.converter.fileNames,
+          scopesJson: JSON.stringify(state.converter.scopes || []),
           rowsJson: JSON.stringify(state.converter.rows),
           importedHeadersJson: JSON.stringify(state.importedSheetHeaders),
           importedRowsJson: JSON.stringify(state.importedSheetRows),
@@ -1445,6 +1446,7 @@ function perbaikanCounts() {
 }
 
 function renderPerbaikanBadge() {
+  renderNotif();
   const n = perbaikanCounts().open;
   document.querySelectorAll('.perbaikan-badge').forEach(badge => {
     badge.textContent = n > 99 ? '99+' : String(n);
@@ -2206,7 +2208,7 @@ function getCutOffDate(tglKredit, productKey, tglJatuhTempo) {
   try {
     const res = cutOffRule(d, productKey, parseFlexibleDate(tglJatuhTempo));
     return res instanceof Date && !isNaN(res.getTime())
-      ? new Date(res.getFullYear(), res.getMonth(), res.getDate())
+      ? geserCutOff(new Date(res.getFullYear(), res.getMonth(), res.getDate()))
       : null;
   } catch (err) {
     console.error('Aturan cut off gagal dihitung:', err);
@@ -2382,11 +2384,12 @@ function formatCutOffText(d) {
 // Bawaan hanya untuk Tabungan Emas, agar tidak menimpa hitungan otomatis KCA dan Fleksi.
 // Berlaku untuk nasabah dengan jatuh tempo sampai tanggal yang ditentukan, mulai H-4 seperti produk lain.
 function readManualCutOff() {
-  const date = parseFlexibleDate(document.getElementById('setting-cutoff-date')?.value || '');
+  const semuaProduk = Boolean(document.getElementById('setting-cutoff-semua')?.checked);
+  const dipilih = parseFlexibleDate(document.getElementById('setting-cutoff-date')?.value || '');
+  const date = dipilih && !semuaProduk ? geserCutOff(dipilih) : dipilih;
   const until = parseFlexibleDate(document.getElementById('setting-cutoff-jt')?.value || '');
-  const semua = Boolean(document.getElementById('setting-cutoff-semua')?.checked);
   const terbalik = Boolean(date && until && dayDiff(until, date) > 0); // jatuh tempo tidak mungkin setelah cut off
-  return { date, until, semua, terbalik, active: Boolean(date && until && !terbalik && dayDiff(date, todayMidnightDate()) >= 0) };
+  return { date, until, semua: semuaProduk, terbalik, active: Boolean(date && until && !terbalik && dayDiff(date, todayMidnightDate()) >= 0) };
 }
 
 function handleCutOffDateChange() {
@@ -2416,7 +2419,21 @@ function emptyReportMeta() {
 // Baris lama yang tidak ada di laporan baru dikeluarkan bila berasal dari hari sebelumnya, atau bila
 // laporan baru jelas versi terbaru dari laporan yang sama (memuat sedikitnya separuh nasabahnya).
 // Laporan berbeda yang dimuat di hari yang sama tetap digabung seperti biasa.
-function mergeReportRows(existing, incoming) {
+// scopes: saringan tiap laporan (produk, tanggal kredit, jatuh tempo). Nasabah di luar saringan memang tidak mungkin
+// muncul di laporan itu, jadi tidak dianggap sudah membayar. Tanpa saringan yang terbaca, semua dianggap tercakup.
+function mergeReportRows(existing, incoming, scopes = []) {
+  const dalam = (v, r) => !r || Boolean(v && v >= r[0] && v <= r[1]);
+  const tercakup = (r) => {
+    if (!scopes.length || scopes.some(x => !x)) return true;
+    const key = parseCreditNumberInfo(r[1]).productKey;
+    const kredit = parseFlexibleDate(r[7]);
+    const jt = parseFlexibleDate(r[8]);
+    return scopes.some(x => x.products.includes(key) && dalam(kredit && isoDay(kredit), x.kredit) && dalam(jt && isoDay(jt), x.jt));
+  };
+  const lewatCutOff = (r) => {
+    const d = getCutOffDate(r[7], parseCreditNumberInfo(r[1]).productKey, r[8]);
+    return Boolean(d) && dayDiff(d, todayMidnightDate()) < 0;
+  };
   const today = isoDay(new Date());
   const loaded = state.reportMeta.loaded;
   const incomingMap = new Map(incoming.map(r => [rowKeyOf(r), r]));
@@ -2436,7 +2453,7 @@ function mergeReportRows(existing, incoming) {
     if (incomingMap.has(k)) {
       if (!used.has(k)) rows.push(incomingMap.get(k));
       used.add(k);
-    } else if (isReplaced(loaded[k] || '')) {
+    } else if (isReplaced(loaded[k] || '') && (tercakup(r) || lewatCutOff(r))) {
       gone.push(r);
     } else {
       rows.push(r);
@@ -2524,6 +2541,7 @@ function setReminderFilter(val) {
 }
 
 function renderReminderCard() {
+  renderNotif();
   const box = document.getElementById('reminder-chips');
   if (!box) return;
   const c = reminderCounts();
@@ -2659,16 +2677,19 @@ function resetCutoffTemplate() {
 // Tanggal cut off (3 dan 18) terdekat mulai hari ini
 function nextCutOffDates(count) {
   const out = [];
-  for (let d = todayMidnightDate(); out.length < count; d = shiftDate(d, 1)) {
-    if (CUTOFF_DATES.includes(d.getDate())) out.push(d);
+  // Mulai 31 hari ke belakang, karena jadwal lama bisa diundur ke tanggal yang belum lewat
+  const today = todayMidnightDate();
+  for (let d = shiftDate(today, -31); out.length < count + 3; d = shiftDate(d, 1)) {
+    if (CUTOFF_DATES.includes(d.getDate())) out.push(geserCutOff(d));
   }
-  return out;
+  return out.filter(d => dayDiff(d, today) >= 0).sort((a, b) => a - b).slice(0, count);
 }
 
 // Tabungan Emas: pilih salah satu tanggal. Mengetuk tanggal yang sudah dipilih akan membatalkannya.
 function pickCutOffDate(iso) {
   const el = document.getElementById('setting-cutoff-date');
-  if (el.value === iso) return clearManualCutOff();
+  const kini = readManualCutOff().date;
+  if (kini && isoDay(kini) === iso) return clearManualCutOff();
   el.value = iso;
   handleCutOffDateChange();
 }
@@ -2773,6 +2794,275 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refreshReminderDay();
 });
 setInterval(refreshReminderDay, 60 * 1000);
+
+// ==================== PEMBERITAHUAN (LONCENG) ====================
+// "Perlu dikerjakan" dihitung di perangkat dari daftar nasabah; tidak ada data yang dikirim keluar.
+// "Info" dibaca dari info.json di alamat aplikasi ini, ditulis pengelola aplikasi. Format:
+//   { "info":   [{ "id": "cutoff-jan", "judul": "...", "isi": "...", "sampai": "2027-01-20" }],
+//     "cutoff": [{ "dari": "2027-01-18", "ke": "2027-01-20" }] }
+// Bagian "cutoff" mengganti jadwal di semua perangkat. Berkas ini bisa dibaca umum: jangan memuat info internal.
+const INFO_KEY = 'kawal-tempo-info-v1';
+const INFO_SEEN_KEY = 'kawal-tempo-info-dibaca-v1';
+let appInfo = { info: [], cutoff: [] };
+let appVersionInfo = null;
+let infoFetchedAt = 0;
+
+function cleanInfo(raw) {
+  const tgl = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? parseFlexibleDate(v) : null;
+  const teks = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const list = (v) => Array.isArray(v) ? v.slice(0, 10).filter(x => x && typeof x === 'object') : [];
+  return {
+    info: list(raw && raw.info).map(x => ({ id: teks(x.id, 60) || teks(x.judul, 60), judul: teks(x.judul, 90), isi: teks(x.isi, 240), sampai: tgl(x.sampai) ? x.sampai : '' })).filter(x => x.judul),
+    // Pergeseran lebih dari 31 hari dianggap salah tulis dan diabaikan
+    cutoff: list(raw && raw.cutoff).filter(x => tgl(x.dari) && tgl(x.ke) && Math.abs(dayDiff(tgl(x.ke), tgl(x.dari))) <= 31).map(x => ({ dari: x.dari, ke: x.ke }))
+  };
+}
+
+function geserCutOff(d) {
+  const hit = d && appInfo.cutoff.find(x => x.dari === isoDay(d));
+  return hit ? parseFlexibleDate(hit.ke) : d;
+}
+
+function readLocal(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
+}
+
+function writeLocal(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* penyimpanan penuh atau diblokir */ }
+}
+
+async function fetchAppInfo() {
+  if (Date.now() - infoFetchedAt < 5 * 60 * 1000) return;
+  infoFetchedAt = Date.now();
+  try {
+    const resp = await fetch('./info.json', { cache: 'no-store' });
+    if (!resp.ok) return;
+    const next = cleanInfo(await resp.json());
+    const jadwalBerubah = JSON.stringify(next.cutoff) !== JSON.stringify(appInfo.cutoff);
+    appInfo = next;
+    writeLocal(INFO_KEY, next);
+    if (jadwalBerubah && appBootstrapped) recomputeAndRender();
+    renderNotif();
+  } catch (e) { /* offline: pakai info terakhir yang tersimpan */ }
+}
+
+function activeInfo() {
+  const today = isoDay(new Date());
+  return appInfo.info.filter(x => !x.sampai || x.sampai >= today);
+}
+
+function formatHariTanggal(d) {
+  return formatDateHariID(d).replace(/ \d{4}$/, '');
+}
+
+// Tenor yang dipakai di outlet: KCA 30-120 hari, Fleksi sampai 180 hari
+const TENOR_LIST = [30, 60, 90, 120, 180];
+
+// Rentang tanggal kredit (per tenor) dan jatuh tempo yang cut off-nya jatuh pada tanggal tertentu.
+// Dicari lewat aturan cut off yang sama dengan pesan, jadi ikut berubah bila jadwalnya bergeser.
+function creditRangesForCutOff(cutOff) {
+  const rows = [];
+  TENOR_LIST.forEach(tenor => {
+    let dari = null, sampai = null;
+    for (let n = tenor + 70; n >= tenor - 35; n--) {
+      const kredit = shiftDate(cutOff, -n);
+      const hasil = getCutOffDate(kredit, 'fleksi', shiftDate(kredit, tenor - 1));
+      if (hasil && dayDiff(hasil, cutOff) === 0) { dari = dari || kredit; sampai = kredit; }
+    }
+    if (dari) rows.push({ tenor, dari, sampai });
+  });
+  if (!rows.length) return null;
+  const jt = rows.flatMap(x => [shiftDate(x.dari, x.tenor - 1), shiftDate(x.sampai, x.tenor - 1)]).sort((a, b) => a - b);
+  return { rows, jtDari: jt[0], jtSampai: jt[jt.length - 1] };
+}
+
+const NAMA_PASSION = { kca: 'KCA', fleksi: 'Fleksi', emas: 'Tabungan Emas' };
+const MUAT_KEY = 'kawal-tempo-muat-v1';
+
+// Produk yang laporannya belum dimuat hari ini untuk cut off tersebut
+function produkBelumDimuat(cutOff, lama) {
+  const today = isoDay(new Date());
+  const ada = new Set();
+  if (!lama) state.rawRows.forEach(r => {
+    if ((state.reportMeta.loaded[rowKeyOf(r)] || '').slice(0, 10) !== today) return;
+    const key = parseCreditNumberInfo(r[1]).productKey;
+    const d = getCutOffDate(r[7], key, r[8]);
+    if (d && dayDiff(d, cutOff) === 0) ada.add(key);
+  });
+  return ['kca', 'fleksi'].filter(k => !ada.has(k));
+}
+
+// Petugas menandai selesai, misalnya karena salah satu produk memang tidak ada nasabahnya. Berlaku hari itu saja.
+function muatSelesai(cutOff) {
+  return readLocal(MUAT_KEY, '') === `${isoDay(new Date())}|${isoDay(cutOff)}`;
+}
+
+function tandaiMuatSelesai() {
+  const d = cutOffInWindow(todayMidnightDate());
+  if (d) writeLocal(MUAT_KEY, `${isoDay(new Date())}|${isoDay(d)}`);
+  renderNotif();
+}
+
+// Cut off yang sudah masuk masa pengingat (H-4 sampai hari terakhir membayar di outlet)
+function cutOffInWindow(today) {
+  return nextCutOffDates(2).find(d => dayDiff(today, cutOffRemindStart(d)) >= 0 && dayDiff(lastOpenDay(d), today) >= 0) || null;
+}
+
+// Daftar pekerjaan hari ini. Data contoh tidak dihitung.
+function notifTasks() {
+  const today = todayMidnightDate();
+  const tasks = [];
+  const groups = state.groupedItems.filter(g => !isSimulationGroup(g));
+
+  // Menjelang cut off, laporan KCA dan Fleksi perlu dimuat ulang dengan rentang yang tepat.
+  // Passion mengunduh satu produk setiap kali, jadi tiap produk dicek sendiri. Di luar masa itu cukup pengingat biasa.
+  const t = state.reportMeta.time;
+  const lama = Boolean(t) && isoDay(new Date(t)) < isoDay(today);
+  const buka = !isHariLibur(today);
+  const cutOffDekat = buka && !readManualCutOff().semua ? cutOffInWindow(today) : null;
+  const rentang = cutOffDekat && !muatSelesai(cutOffDekat) ? creditRangesForCutOff(cutOffDekat) : null;
+  const sisa = rentang ? produkBelumDimuat(cutOffDekat, lama) : [];
+  if (sisa.length) {
+    const sebab = sisa.length === 1 ? `${NAMA_PASSION[sisa[0] === 'kca' ? 'fleksi' : 'kca']} sudah dimuat, tinggal ${NAMA_PASSION[sisa[0]]}.`
+      : !groups.length ? 'Laporan belum dimuat.'
+      : lama ? `Laporan terakhir ${formatHariTanggal(new Date(t))}. Nasabah yang sudah membayar bisa ikut dikirimi.`
+      : 'Laporan hari ini belum memuat nasabahnya.';
+    tasks.push({ judul: `Muat ulang laporan untuk cut off ${formatHariTanggal(cutOffDekat)}`, isi: sebab, rentang: { ...rentang, produk: sisa }, go: 'laporan', link: 'Muat laporan', selesai: true });
+  } else if (groups.length && lama && buka) {
+    tasks.push({ judul: 'Laporan hari ini belum dimuat', isi: `Laporan terakhir ${formatHariTanggal(new Date(t))}. Nasabah yang sudah membayar bisa ikut dikirimi.`, go: 'laporan', link: 'Muat laporan' });
+  } else if (groups.length && buka) {
+    // Sebagian daftar bisa berasal dari laporan kemarin, karena laporan hari ini hanya memuat produk atau rentang tertentu
+    const usang = state.rawRows.filter(r => { const b = state.reportMeta.loaded[rowKeyOf(r)]; return b && b.slice(0, 10) < isoDay(today); });
+    if (usang.length) {
+      const produk = [...new Set(usang.map(r => parseCreditNumberInfo(r[1]).productKey))].filter(k => NAMA_PASSION[k]).map(k => NAMA_PASSION[k]);
+      tasks.push({ judul: `${usang.length} surat masih dari laporan kemarin atau sebelumnya`, isi: `${produk.length ? `${produk.join(', ')}. ` : ''}Nasabah yang sudah membayar bisa ikut dikirimi.`, go: 'laporan', link: 'Muat laporan' });
+    }
+  }
+
+  const perTanggal = new Map();
+  groups.filter(g => g.cutOff && g.isValidMobile && dayDiff(g.bayarAkhir, today) >= 0 && dayDiff(today, cutOffRemindStart(g.cutOff)) >= 0).forEach(g => {
+    const k = isoDay(g.cutOff);
+    if (!perTanggal.has(k)) perTanggal.set(k, []);
+    perTanggal.get(k).push(g);
+  });
+  [...perTanggal.keys()].sort().forEach(k => {
+    const list = perTanggal.get(k);
+    const belum = list.filter(g => g.stage === 'cutoff').length;
+    if (!belum) return;
+    const { cutOff, bayarAkhir } = list[0];
+    const akhir = dayDiff(bayarAkhir, today) === 0 ? ' Hari ini kesempatan terakhir membayar di outlet.'
+      : dayDiff(cutOff, bayarAkhir) !== 0 ? ` Outlet libur hari itu, jadi paling lambat ${formatHariTanggal(bayarAkhir)}.` : '';
+    tasks.push({ kini: true, judul: `${list.length} nasabah cut off ${formatHariTanggal(cutOff)}`, isi: `${belum === list.length ? (belum > 1 ? 'Semuanya belum' : 'Belum') : `${belum} orang belum`} diingatkan.${akhir}`, go: 'cutoff', link: 'Lihat nasabahnya' });
+  });
+
+  const besok = shiftDate(today, 1);
+  if (!isHariLibur(today) && isHariLibur(besok)) {
+    const n = groups.filter(g => g.isValidMobile && g.stage === 'first').length;
+    let buka = besok;
+    for (let i = 0; i < 20 && isHariLibur(buka); i++) buka = shiftDate(buka, 1);
+    if (n) tasks.push({ judul: 'Outlet libur besok', isi: `${n} nasabah belum diingatkan. Outlet buka lagi ${formatHariTanggal(buka)}.`, go: 'first', link: 'Lihat nasabahnya' });
+  }
+
+  const te = groups.filter(g => g.productKey === 'emas' && g.isValidMobile && g.jtDate && dayDiff(g.jtDate, today) <= 0).length;
+  if (te && !readManualCutOff().active) {
+    tasks.push({ judul: 'Tanggal cut off Tabungan Emas belum dipilih', isi: `${te} nasabah sudah jatuh tempo.`, go: 'emas', link: 'Pilih tanggal' });
+  }
+
+  const pd = perbaikanCounts().notPassion;
+  if (pd) tasks.push({ judul: `${pd} nomor baru belum diperbarui di Passion`, isi: '', go: 'passion', link: 'Buka Perbaikan data' });
+  return tasks;
+}
+
+// Disusun seperti kolom isian "Daftar Kredit Jatuh Tempo" di Passion, supaya tinggal disalin
+function rentangHtml(r) {
+  return `<dl class="rt">
+      <dt>Produk</dt><dd>${r.produk.map(k => NAMA_PASSION[k]).join(', lalu ')}</dd>
+      <dt>Pilih berdasarkan</dt><dd>Jatuh tempo</dd>
+      <dt>Tanggal</dt><dd>${formatDateID(r.jtDari)} s/d ${formatDateID(r.jtSampai)}</dd>
+    </dl>`;
+}
+
+function infoIds() {
+  return [...activeInfo().map(x => x.id), ...(appVersionInfo ? [`v${appVersionInfo.version}`] : [])];
+}
+
+function renderNotif() {
+  const badge = document.getElementById('notif-count');
+  if (!badge || !appBootstrapped) return;
+  const tasks = notifTasks();
+  const seen = readLocal(INFO_SEEN_KEY, null);
+  if (!seen && appVersionInfo) writeLocal(INFO_SEEN_KEY, [`v${appVersionInfo.version}`]); // pengguna baru: versi ini bukan berita
+  const baru = Boolean(seen) && infoIds().some(id => !seen.includes(id));
+  badge.textContent = tasks.length ? String(tasks.length) : '';
+  badge.classList.toggle('titik', !tasks.length);
+  badge.classList.toggle('hidden', !tasks.length && !baru);
+  document.getElementById('btn-notif').setAttribute('aria-label',
+    `Pemberitahuan${tasks.length ? `, ${tasks.length} perlu dikerjakan` : baru ? ', ada info baru' : ''}`);
+
+  const item = (x) => `<div class="isi${x.kini ? ' kini' : ''}"><strong>${escapeHtml(x.judul)}</strong>${x.isi ? `<p>${escapeHtml(x.isi)}</p>` : ''}${x.rentang ? rentangHtml(x.rentang) : ''}${x.go ? `<button type="button" data-onclick="goNotif('${x.go}')">${escapeHtml(x.link)}</button>` : ''}${x.selesai ? '<button type="button" class="abu" data-onclick="tandaiMuatSelesai()">Tandai selesai</button>' : ''}</div>`;
+  const versi = appVersionInfo ? `<div class="isi"><strong>Versi ${escapeHtml(appVersionInfo.version)}</strong><button type="button" id="notif-baru-btn" data-onclick="toggleNotifWhatsNew()" aria-expanded="false">Apa yang baru?</button><ul id="notif-baru" class="hidden">${(appVersionInfo.whatsNew || []).map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : '';
+  const info = activeInfo().map(item).join('') + versi;
+  document.getElementById('notif-body').innerHTML =
+    (tasks.length ? `<h3>Perlu dikerjakan hari ini</h3>${tasks.map(item).join('')}` : '<p class="kosong">Tidak ada yang perlu dikerjakan saat ini.</p>') +
+    (info ? `<div class="info"><h3>Info</h3>${info}</div>` : '');
+}
+
+function toggleNotifWhatsNew() {
+  const open = document.getElementById('notif-baru').classList.toggle('hidden') === false;
+  document.getElementById('notif-baru-btn').setAttribute('aria-expanded', String(open));
+}
+
+function toggleNotif(show) {
+  const panel = document.getElementById('notif-panel');
+  const wasOpen = !panel.classList.contains('hidden');
+  const open = typeof show === 'boolean' ? show : !wasOpen;
+  if (open === wasOpen) return;
+  if (open) renderNotif();
+  panel.classList.toggle('hidden', !open);
+  document.getElementById('notif-tirai').classList.toggle('hidden', !open);
+  document.getElementById('btn-notif').setAttribute('aria-expanded', String(open));
+  if (open) {
+    panel.scrollTop = 0;
+    panel.focus({ preventScroll: true });
+    writeLocal(INFO_SEEN_KEY, infoIds());
+    document.getElementById('notif-count').classList.toggle('hidden', !notifTasks().length);
+  } else if (panel.contains(document.activeElement)) {
+    document.getElementById('btn-notif').focus({ preventScroll: true });
+  }
+}
+
+function goNotif(tujuan) {
+  toggleNotif(false);
+  if (tujuan === 'passion') return openPerbaikanPanel();
+  if (tujuan === 'laporan') return switchMainTab('converter');
+  switchMainTab('sender');
+  if (tujuan === 'emas') {
+    toggleTemplatePanel(true);
+    if (document.getElementById('cutoff-template-panel').classList.contains('hidden')) toggleCutoffTemplate();
+    document.getElementById('cutoff-template-panel').parentElement.scrollIntoView({ block: 'center' });
+    return;
+  }
+  reminderFilter = tujuan;
+  renderReminderCard();
+  renderTable();
+  document.getElementById('reminder-chips').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+appInfo = cleanInfo(readLocal(INFO_KEY, {}));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleNotif(false); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fetchAppInfo(); });
+setInterval(fetchAppInfo, 60 * 60 * 1000);
+
+async function initNotif() {
+  renderNotif();
+  fetchAppInfo();
+  if ('serviceWorker' in navigator) {
+    const reg = await navigator.serviceWorker.ready.catch(() => null);
+    const info = reg && reg.active ? await askServiceWorkerInfo(reg.active) : null;
+    if (info && info.version) appVersionInfo = info;
+    renderNotif();
+  }
+}
 
 // ==================== PENGHITUNG PESAN & PENGINGAT JEDA ====================
 // Membantu petugas mengirim bertahap agar nomor WhatsApp unit tidak dibatasi karena dianggap spam.
@@ -3289,6 +3579,7 @@ async function initializeWorkspaceFromStorage() {
     if (converter) {
       state.converter.targetType = converter.targetType || 'kca';
       state.converter.fileNames = converter.fileNames || [];
+      state.converter.scopes = converter.scopesJson ? JSON.parse(converter.scopesJson) : [];
       state.converter.rows = converter.rowsJson ? JSON.parse(converter.rowsJson) : [];
       state.importedSheetHeaders = converter.importedHeadersJson ? JSON.parse(converter.importedHeadersJson) : [];
       state.importedSheetRows = converter.importedRowsJson ? JSON.parse(converter.importedRowsJson) : [];
@@ -3351,6 +3642,7 @@ async function initializeWorkspaceFromStorage() {
     }
 
     renderCutoffRuleNote();
+    initNotif();
     maybeAutoStartTour();
 
     if (autoDeletedDays) {
@@ -3425,6 +3717,7 @@ function getActiveMainTab() {
 }
 
 function startTour() {
+  toggleNotif(false);
   tourState.active = true;
   tourState.index = 0;
   tourState.startTab = getActiveMainTab();
@@ -3888,9 +4181,12 @@ async function handleConverterPdfUpload(fileList) {
   try {
     let combinedRows = [];
     const loadedNames = [];
+    const scopes = [];
 
     for (const file of files) {
       const rows = await parsePegadaianDatabasePdf(file);
+      const products = [...new Set(rows.map(r => parseCreditNumberInfo(r.noSbg).productKey))].filter(k => k !== 'unknown');
+      if (rows.length) scopes.push(rows.scope && products.length ? { products, ...rows.scope } : null);
       combinedRows = combinedRows.concat(rows);
       loadedNames.push(file.name);
     }
@@ -3912,6 +4208,7 @@ async function handleConverterPdfUpload(fileList) {
     state.importedSheetHeaders = [];
     state.importedSheetRows = [];
     state.converter.fileNames = adding ? [...new Set([...state.converter.fileNames, ...loadedNames])] : loadedNames;
+    state.converter.scopes = adding ? [...(state.converter.scopes || [null]), ...scopes] : scopes;
     state.converter.rows = rows;
     converterOpenRow = -1;
 
@@ -3931,6 +4228,28 @@ async function handleConverterPdfUpload(fileList) {
   } finally {
     document.getElementById('pdf-file-input').value = '';
   }
+}
+
+// Kepala laporan Passion mencetak saringan yang dipakai saat mengunduh, misalnya
+// "Tanggal Kredit 01 September 2026 s/d 15-09-2026" atau "Tanggal Jatuh Tempo 16 December 2026 s/d 31-12-2026".
+const BULAN_LAPORAN = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, mei: 4, jun: 5, jul: 6, aug: 7, agu: 7, agt: 7, sep: 8, oct: 9, okt: 9, nov: 10, dec: 11, des: 11 };
+
+function parseReportScope(teks) {
+  const TGL = '(\\d{1,2}[-/ ](?:\\d{1,2}|[A-Za-z]+)[-/ ]\\d{4})';
+  const baca = (v) => {
+    const m = String(v).split(/[-/ ]+/);
+    const bulan = /^\d+$/.test(m[1]) ? Number(m[1]) - 1 : BULAN_LAPORAN[m[1].slice(0, 3).toLowerCase()];
+    return bulan >= 0 && bulan < 12 ? isoDay(new Date(Number(m[2]), bulan, Number(m[0]))) : null;
+  };
+  const rentang = (label) => {
+    const m = teks.match(new RegExp(`Tanggal ${label}\\s*:?\\s*${TGL}\\s*s/d\\s*${TGL}`, 'i'));
+    const a = m && baca(m[1]);
+    const b = m && baca(m[2]);
+    return a && b && a <= b ? [a, b] : null;
+  };
+  const kredit = rentang('Kredit');
+  const jt = rentang('Jatuh Tempo');
+  return kredit || jt ? { kredit, jt } : null;
 }
 
 // Mesin Pembaca Koordinat PDF Presisi Tinggi (Sesuai struktur RPT_rptDaftarJatuhTempo_*.pdf)
@@ -3968,6 +4287,10 @@ async function parsePegadaianDatabasePdf(file) {
     }
 
     if (parts.length === 0) continue;
+
+    if (pageNum === 1) {
+      allExtractedRows.scope = parseReportScope([...parts].sort((a, b) => (Math.abs(a.y - b.y) > 3 ? b.y - a.y : a.x - b.x)).slice(0, 60).map(q => q.t).join(' ').replace(/\s+/g, ' '));
+    }
 
     // Deteksi jangkar nomor urut baris di sisi kiri tabel (x < 35)
     const rawAnchors = parts
@@ -4224,6 +4547,7 @@ function deleteConverterRow(rowIndex) {
 
 function clearConverterStagingUI(silent = false) {
   state.converter.fileNames = [];
+  state.converter.scopes = [];
   state.converter.rows = [];
   state.importedSheetHeaders = [];
   state.importedSheetRows = [];
@@ -4423,7 +4747,7 @@ function transferConverterToSender() {
   } else {
     const existingNormalized = normalizeExistingRowsTo18(state.rawHeaders, state.rawRows);
     if (isReport) {
-      reportMerge = mergeReportRows(existingNormalized, normalizedIncoming);
+      reportMerge = mergeReportRows(existingNormalized, normalizedIncoming, state.converter.scopes || []);
     }
     // Gabungkan (append) batch baru ke daftar nasabah yang sudah ada di Halaman 2 tanpa menimpa data lama
     const existingKeys = new Set(

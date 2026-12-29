@@ -106,12 +106,29 @@ Nomor dicek otomatis saat data dimuat. Nomor yang bermasalah masuk kategori **No
 
 ---
 
+## Lonceng Pemberitahuan
+
+- **Perlu dikerjakan hari ini** dihitung di perangkat: muat ulang laporan menjelang cut off (H-4, disusun seperti isian Passion: produk dan satu rentang jatuh tempo yang mencakup semua tenor; KCA dan Fleksi dicek sendiri-sendiri karena diunduh terpisah), laporan belum dimuat, nasabah akan cut off yang belum diingatkan, surat yang masih berasal dari laporan hari sebelumnya, outlet libur besok, tanggal cut off Tabungan Emas belum dipilih, dan nomor baru yang belum diperbarui di Passion.
+- **Info** dibaca dari `info.json`. Mengubah berkas ini cukup untuk mengumumkan sesuatu ke semua perangkat, tanpa menaikkan versi:
+
+```json
+{
+  "info": [{ "id": "cutoff-jan", "judul": "Jadwal cut off berubah", "isi": "18 Januari menjadi 20 Januari.", "sampai": "2027-01-20" }],
+  "cutoff": [{ "dari": "2027-01-18", "ke": "2027-01-20" }]
+}
+```
+
+`cutoff` mengganti tanggal cut off di semua perangkat (maksimal bergeser 31 hari). `info.json` bisa dibaca umum, jadi jangan memuat isi surat edaran atau info internal.
+
+---
+
 ## Struktur repositori
 
 ```
 index.html                  Tampilan aplikasi (HTML) + Content-Security-Policy
 sw.js                       Service worker: cache offline, APP_VERSION & daftar "Apa yang baru"
 manifest.json               Manifest PWA (nama, warna, ikon)
+info.json                   Info & perubahan jadwal cut off untuk lonceng Pemberitahuan (lihat di bawah)
 icon-192.png, icon-512.png  Ikon aplikasi & favicon tab browser (purpose "any")
 icon-maskable-192.png,
 icon-maskable-512.png       Ikon khusus Android, logo di zona aman 80% (purpose "maskable")
@@ -171,7 +188,7 @@ npm install
 npm run build:css
 ```
 
-Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.01.00">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
+Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.02.00">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
 
 > **Content-Security-Policy:** jangan menambah `onclick="…"`, `<script>` di dalam HTML, atau skrip/CSS dari situs lain, karena akan diblokir browser. Pakai `data-onclick="namaFungsi('teks', this.dataset.key)"` (fungsi harus berupa `function` biasa di `app.js`) atau `addEventListener`.
 

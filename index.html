@@ -23,7 +23,7 @@
   <link rel="apple-touch-icon" id="apple-touch-icon-link" href="./icon-192.png?v=3" />
 
   <!-- CSS aplikasi (Tailwind hasil build + font Plus Jakarta Sans lokal). Sumber: tailwind/input.css -->
-  <link rel="stylesheet" href="./assets/css/app.css?v=2.01.00" />
+  <link rel="stylesheet" href="./assets/css/app.css?v=2.02.00" />
   <!-- SheetJS (xlsx) v0.20.3 untuk baca & ekspor Excel/CSV (lokal) -->
   <script src="./assets/vendor/xlsx.full.min.js"></script>
   <!-- PDF.js v3.11.174 untuk ekstraksi koordinat PDF 100% lokal di browser -->
@@ -140,9 +140,14 @@
         </div>
         <div class="kt-links">
           <span id="save-status-badge" class="kt-save"><span id="save-status-dot" class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span id="save-status-text" class="save-status-text">Tersimpan otomatis</span></span>
+          <button type="button" id="btn-notif" data-onclick="toggleNotif()" aria-expanded="false" aria-controls="notif-panel" aria-label="Pemberitahuan" title="Pemberitahuan"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5a6 6 0 0112 0c0 5 2 6.500 2 6.500H4s2-1.500 2-6.500zM10 19.500a2.200 2.200 0 004 0" /></svg><span class="hidden sm:inline">Pemberitahuan</span><b id="notif-count" class="kt-notif-n hidden"></b></button>
           <button type="button" id="btn-open-tour" data-onclick="startTour()" aria-label="Panduan" title="Panduan: tur singkat cara memakai aplikasi"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 9.2a2.6 2.6 0 115 .9c0 1.8-2.5 2.1-2.5 3.9M12 17h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg><span class="hidden sm:inline">Panduan</span></button>
           <button type="button" id="btn-open-install-modal" data-onclick="openInstallModal()" aria-label="Pasang di perangkat" title="Pasang di perangkat"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a1.5 1.5 0 011.5 1.5v15A1.5 1.5 0 0116 21H8a1.5 1.5 0 01-1.5-1.5v-15A1.5 1.5 0 018 3zM11 18h2" /></svg><span class="hidden sm:inline">Pasang di perangkat</span></button>
         </div>
+      </div>
+      <div id="notif-panel" class="kt-notif hidden" role="dialog" aria-labelledby="notif-title" tabindex="-1">
+        <div class="kt-notif-kp"><h2 id="notif-title">Pemberitahuan</h2><button type="button" data-onclick="toggleNotif(false)">Tutup</button></div>
+        <div id="notif-body"></div>
       </div>
       <nav class="kt-nav" aria-label="Halaman">
         <button type="button" id="main-tab-btn-converter" data-onclick="switchMainTab('converter')" class="kt-tab on">Data laporan</button>
@@ -150,6 +155,8 @@
       </nav>
     </div>
   </header>
+
+  <div id="notif-tirai" class="kt-notif-tirai hidden" data-onclick="toggleNotif(false)"></div>
 
   <!-- SPANDUK "VERSI BARU TERSEDIA" (desktop). Di HP tampil sebagai kotak di bawah layar. -->
   <div id="update-banner" class="hidden bg-amber-50 sm:border-b border-amber-200 relative z-20">
@@ -487,11 +494,11 @@
               <div class="flex-1 min-w-0 mt-2 sm:mt-0">
                 <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
                   <div id="cutoff-quick" class="flex gap-2"></div>
-                  <label id="cutoff-date-wrap" class="flex items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Tanggal cut off</span>
-                    <input type="date" id="setting-cutoff-date" data-onchange="handleCutOffDateChange()" class="kt-field min-h-[40px] px-3 text-[13.5px]" />
+                  <label id="cutoff-date-wrap" class="flex w-full sm:w-auto items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Tanggal cut off</span>
+                    <input type="date" id="setting-cutoff-date" data-onchange="handleCutOffDateChange()" class="kt-field flex-1 min-w-0 sm:flex-none min-h-[40px] px-3 text-[13.5px]" />
                   </label>
-                  <label id="cutoff-jt-wrap" class="flex items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Jatuh tempo sampai</span>
-                    <input type="date" id="setting-cutoff-jt" data-onchange="handleCutOffDateChange()" class="kt-field min-h-[40px] px-3 text-[13.5px]" />
+                  <label id="cutoff-jt-wrap" class="flex w-full sm:w-auto items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Jatuh tempo sampai</span>
+                    <input type="date" id="setting-cutoff-jt" data-onchange="handleCutOffDateChange()" class="kt-field flex-1 min-w-0 sm:flex-none min-h-[40px] px-3 text-[13.5px]" />
                   </label>
                 </div>
                 <p id="cutoff-rule-note" class="text-slate-600 mt-2.5"></p>
@@ -636,7 +643,7 @@
         <img src="./icon-192.png?v=3" alt="" class="w-10 h-10 rounded-xl" />
         <div class="text-left leading-tight">
           <div class="text-sm font-bold text-slate-800">Kawal Tempo</div>
-          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.01.00</span> · diperbarui 28 Des 2026</div>
+          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.02.00</span> · diperbarui 29 Des 2026</div>
           <div class="sm:hidden flex items-center gap-1.5 text-xs text-slate-500 mt-0.5"><span class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span class="save-status-text">Tersimpan otomatis</span></div>
         </div>
       </div>
@@ -1123,7 +1130,7 @@
   </div>
 
   <!-- JAVASCRIPT APPLICATION LOGIC (dipisah ke file agar bisa memakai Content-Security-Policy ketat) -->
-  <script src="./assets/js/app.js?v=2.01.00"></script>
+  <script src="./assets/js/app.js?v=2.02.00"></script>
   <!-- Tur panduan (dibuat lokal, tanpa library luar) -->
   <div id="tour-root" class="tour-hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title">
     <div id="tour-blocker"></div>
