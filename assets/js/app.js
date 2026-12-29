@@ -1078,7 +1078,7 @@ function scheduleSaveWorkspace(sections = ['main']) {
           templateCutoff: document.getElementById('template-editor-cutoff').value,
           cutoffDate: document.getElementById('setting-cutoff-date').value,
           cutoffJt: document.getElementById('setting-cutoff-jt').value,
-          cutoffProduk: document.getElementById('setting-cutoff-semua').checked ? 'semua' : 'emas',
+          cutoffProduk: document.getElementById('setting-cutoff-semua').checked ? 'semua' : '',
           sapaanMode: document.getElementById('setting-sapaan').value,
           batasMode: document.getElementById('setting-batas-mode').value,
           batasDays: document.getElementById('setting-batas-days').value,
@@ -2115,16 +2115,16 @@ document.addEventListener('visibilitychange', () => {
 // Riwayat disimpan di IndexedDB (bagian 'riwayat'), terpisah dari data nasabah, dan hanya berisi
 // No. Surat, tanggal jatuh tempo, waktu kirim, serta tanggal cut off (bila aturannya sudah ada).
 
-// ATURAN TANGGAL CUT OFF (KCA dan Fleksi)
+// ATURAN TANGGAL CUT OFF (KCA, Fleksi, dan Gadai Tabungan Emas)
 //   Kelompok I : tanggal kredit 1 s.d. 15           -> dihitung dari tanggal 15
 //   Kelompok II: tanggal kredit 16 s.d. akhir bulan -> dihitung dari tanggal akhir bulan
 //   Jatuh tempo kelompok = tanggal acuan + tenor - 1. Karena jatuh tempo nasabah = tanggal kredit + tenor - 1,
 //   jatuh tempo kelompok = jatuh tempo nasabah + (tanggal acuan - tanggal kredit), jadi tenor tidak perlu dibaca.
 //   Cut off = tanggal 3 atau 18 terdekat setelah jatuh tempo kelompok terlewati.
-// Gadai Tabungan Emas belum ada aturannya (null): tanggalnya bisa diisi petugas di panel template.
+// Pengunduran jadwal dari pusat dicatat di info.json dan diterapkan sesudahnya oleh geserCutOff().
 const CUTOFF_DATES = [3, 18];
 let cutOffRule = (tglKredit, productKey, tglJatuhTempo) => {
-  if (productKey === 'emas' || !tglJatuhTempo || dayDiff(tglJatuhTempo, tglKredit) < 0) return null;
+  if (!tglJatuhTempo || dayDiff(tglJatuhTempo, tglKredit) < 0) return null;
   const y = tglKredit.getFullYear(), m = tglKredit.getMonth();
   const acuan = tglKredit.getDate() <= 15 ? new Date(y, m, 15) : new Date(y, m + 1, 0);
   let d = shiftDate(tglJatuhTempo, dayDiff(acuan, tglKredit) + 1);
@@ -2381,15 +2381,14 @@ function formatCutOffText(d) {
 }
 
 // ---- Tanggal cut off yang diisi petugas ----
-// Bawaan hanya untuk Tabungan Emas, agar tidak menimpa hitungan otomatis KCA dan Fleksi.
-// Berlaku untuk nasabah dengan jatuh tempo sampai tanggal yang ditentukan, mulai H-4 seperti produk lain.
+// Hanya untuk jadwal khusus dari pusat yang belum ada di info.json. Berlaku untuk semua produk dengan
+// jatuh tempo sampai tanggal yang ditentukan, mulai H-4 seperti biasa.
 function readManualCutOff() {
-  const semuaProduk = Boolean(document.getElementById('setting-cutoff-semua')?.checked);
-  const dipilih = parseFlexibleDate(document.getElementById('setting-cutoff-date')?.value || '');
-  const date = dipilih && !semuaProduk ? geserCutOff(dipilih) : dipilih;
-  const until = parseFlexibleDate(document.getElementById('setting-cutoff-jt')?.value || '');
+  const semua = Boolean(document.getElementById('setting-cutoff-semua')?.checked);
+  const date = semua ? parseFlexibleDate(document.getElementById('setting-cutoff-date')?.value || '') : null;
+  const until = semua ? parseFlexibleDate(document.getElementById('setting-cutoff-jt')?.value || '') : null;
   const terbalik = Boolean(date && until && dayDiff(until, date) > 0); // jatuh tempo tidak mungkin setelah cut off
-  return { date, until, semua: semuaProduk, terbalik, active: Boolean(date && until && !terbalik && dayDiff(date, todayMidnightDate()) >= 0) };
+  return { date, until, semua, terbalik, active: Boolean(date && until && !terbalik && dayDiff(date, todayMidnightDate()) >= 0) };
 }
 
 function handleCutOffDateChange() {
@@ -2685,15 +2684,6 @@ function nextCutOffDates(count) {
   return out.filter(d => dayDiff(d, today) >= 0).sort((a, b) => a - b).slice(0, count);
 }
 
-// Tabungan Emas: pilih salah satu tanggal. Mengetuk tanggal yang sudah dipilih akan membatalkannya.
-function pickCutOffDate(iso) {
-  const el = document.getElementById('setting-cutoff-date');
-  const kini = readManualCutOff().date;
-  if (kini && isoDay(kini) === iso) return clearManualCutOff();
-  el.value = iso;
-  handleCutOffDateChange();
-}
-
 // Jadwal khusus dari pusat berlaku untuk semua produk
 function toggleCutOffSemua() {
   const next = !document.getElementById('setting-cutoff-semua').checked;
@@ -2715,28 +2705,22 @@ function renderCutoffRuleNote() {
   const el = document.getElementById('cutoff-rule-status');
   const note = document.getElementById('cutoff-rule-note');
   if (!el || !note) return;
-  const next = nextCutOffDates(2);
+  const next = nextCutOffDates(1)[0];
+  const asal = appInfo.cutoff.find(x => x.ke === isoDay(next));
   const show = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
   const lewat = Boolean(m.date && dayDiff(m.date, todayMidnightDate()) < 0);
 
   el.textContent = ready || m.active ? 'mulai H-4' : 'belum aktif';
-  document.getElementById('cutoff-auto-note').textContent = `Otomatis. Berikutnya ${formatDateHariID(next[0])}.`;
-  document.getElementById('cutoff-target').textContent = m.semua ? 'Semua produk' : 'Tabungan Emas';
+  document.getElementById('cutoff-auto-note').textContent = `Dihitung otomatis. Berikutnya ${formatDateHariID(next)}${asal ? `, diundur dari ${formatDateLongID(parseFlexibleDate(asal.dari))}` : ''}.`;
   document.getElementById('btn-cutoff-semua').textContent = m.semua ? 'Kembali ke jadwal biasa' : 'Jadwal diubah pusat?';
-  document.getElementById('cutoff-quick').innerHTML = next.map(d => {
-    const on = m.date && dayDiff(m.date, d) === 0;
-    return `<button type="button" aria-pressed="${on ? 'true' : 'false'}" data-onclick="pickCutOffDate('${isoDay(d)}')" class="kt-btn ${on ? 'kt-pri' : 'kt-sec'}">${d.getDate()} ${BULAN_ID[d.getMonth()]}</button>`;
-  }).join('');
   show('cutoff-row-auto', !m.semua);
-  show('cutoff-quick', !m.semua);
-  show('cutoff-date-wrap', m.semua);
-  show('cutoff-jt-wrap', m.semua || (m.date && !lewat));
+  show('cutoff-row-manual', m.semua);
 
-  let text = m.semua ? 'Isi kedua tanggal sesuai jadwal dari pusat.' : 'Belum dipilih, jadi nasabahnya belum diingatkan soal cut off.';
+  let text = 'Isi kedua tanggal sesuai jadwal dari pusat.';
   if (m.terbalik) {
     text = 'Jatuh tempo tidak boleh setelah tanggal cut off.';
   } else if (lewat) {
-    text = `Cut off ${formatDateLongID(m.date)} sudah lewat. ${m.semua ? 'Isi' : 'Pilih'} tanggal berikutnya.`;
+    text = `Cut off ${formatDateLongID(m.date)} sudah lewat. Isi tanggal berikutnya.`;
   } else if (m.active) {
     const n = state.groupedItems.filter(g => g.cutOffManual).length;
     const mulai = cutOffRemindStart(m.date);
@@ -2855,8 +2839,8 @@ function formatHariTanggal(d) {
   return formatDateHariID(d).replace(/ \d{4}$/, '');
 }
 
-// Tenor yang dipakai di outlet: KCA 30-120 hari, Fleksi sampai 180 hari
-const TENOR_LIST = [30, 60, 90, 120, 180];
+// Semua tenor: KCA 120 hari, Fleksi 15-180 hari, Tabungan Emas 30-120 hari
+const TENOR_LIST = [15, 30, 60, 90, 120, 180];
 
 // Rentang tanggal kredit (per tenor) dan jatuh tempo yang cut off-nya jatuh pada tanggal tertentu.
 // Dicari lewat aturan cut off yang sama dengan pesan, jadi ikut berubah bila jadwalnya bergeser.
@@ -2878,6 +2862,7 @@ function creditRangesForCutOff(cutOff) {
 
 const NAMA_PASSION = { kca: 'KCA', fleksi: 'Fleksi', emas: 'Tabungan Emas' };
 const MUAT_KEY = 'kawal-tempo-muat-v1';
+const MUAT_PRODUK = ['kca', 'fleksi', 'emas'];
 
 // Produk yang laporannya belum dimuat hari ini untuk cut off tersebut
 function produkBelumDimuat(cutOff, lama) {
@@ -2889,7 +2874,7 @@ function produkBelumDimuat(cutOff, lama) {
     const d = getCutOffDate(r[7], key, r[8]);
     if (d && dayDiff(d, cutOff) === 0) ada.add(key);
   });
-  return ['kca', 'fleksi'].filter(k => !ada.has(k));
+  return MUAT_PRODUK.filter(k => !ada.has(k));
 }
 
 // Petugas menandai selesai, misalnya karena salah satu produk memang tidak ada nasabahnya. Berlaku hari itu saja.
@@ -2914,7 +2899,7 @@ function notifTasks() {
   const tasks = [];
   const groups = state.groupedItems.filter(g => !isSimulationGroup(g));
 
-  // Menjelang cut off, laporan KCA dan Fleksi perlu dimuat ulang dengan rentang yang tepat.
+  // Menjelang cut off, laporan tiap produk perlu dimuat ulang dengan rentang yang tepat.
   // Passion mengunduh satu produk setiap kali, jadi tiap produk dicek sendiri. Di luar masa itu cukup pengingat biasa.
   const t = state.reportMeta.time;
   const lama = Boolean(t) && isoDay(new Date(t)) < isoDay(today);
@@ -2923,7 +2908,8 @@ function notifTasks() {
   const rentang = cutOffDekat && !muatSelesai(cutOffDekat) ? creditRangesForCutOff(cutOffDekat) : null;
   const sisa = rentang ? produkBelumDimuat(cutOffDekat, lama) : [];
   if (sisa.length) {
-    const sebab = sisa.length === 1 ? `${NAMA_PASSION[sisa[0] === 'kca' ? 'fleksi' : 'kca']} sudah dimuat, tinggal ${NAMA_PASSION[sisa[0]]}.`
+    const sudah = MUAT_PRODUK.filter(k => !sisa.includes(k));
+    const sebab = sudah.length ? `${sudah.map(k => NAMA_PASSION[k]).join(' dan ')} sudah dimuat, tinggal ${sisa.map(k => NAMA_PASSION[k]).join(' dan ')}.`
       : !groups.length ? 'Laporan belum dimuat.'
       : lama ? `Laporan terakhir ${formatHariTanggal(new Date(t))}. Nasabah yang sudah membayar bisa ikut dikirimi.`
       : 'Laporan hari ini belum memuat nasabahnya.';
@@ -2963,11 +2949,6 @@ function notifTasks() {
     if (n) tasks.push({ judul: 'Outlet libur besok', isi: `${n} nasabah belum diingatkan. Outlet buka lagi ${formatHariTanggal(buka)}.`, go: 'first', link: 'Lihat nasabahnya' });
   }
 
-  const te = groups.filter(g => g.productKey === 'emas' && g.isValidMobile && g.jtDate && dayDiff(g.jtDate, today) <= 0).length;
-  if (te && !readManualCutOff().active) {
-    tasks.push({ judul: 'Tanggal cut off Tabungan Emas belum dipilih', isi: `${te} nasabah sudah jatuh tempo.`, go: 'emas', link: 'Pilih tanggal' });
-  }
-
   const pd = perbaikanCounts().notPassion;
   if (pd) tasks.push({ judul: `${pd} nomor baru belum diperbarui di Passion`, isi: '', go: 'passion', link: 'Buka Perbaikan data' });
   return tasks;
@@ -2976,7 +2957,7 @@ function notifTasks() {
 // Disusun seperti kolom isian "Daftar Kredit Jatuh Tempo" di Passion, supaya tinggal disalin
 function rentangHtml(r) {
   return `<dl class="rt">
-      <dt>Produk</dt><dd>${r.produk.map(k => NAMA_PASSION[k]).join(', lalu ')}</dd>
+      <dt>Produk</dt><dd>${r.produk.map(k => NAMA_PASSION[k]).join(', ')}</dd>
       <dt>Pilih berdasarkan</dt><dd>Jatuh tempo</dd>
       <dt>Tanggal</dt><dd>${formatDateID(r.jtDari)} s/d ${formatDateID(r.jtSampai)}</dd>
     </dl>`;
@@ -3036,12 +3017,6 @@ function goNotif(tujuan) {
   if (tujuan === 'passion') return openPerbaikanPanel();
   if (tujuan === 'laporan') return switchMainTab('converter');
   switchMainTab('sender');
-  if (tujuan === 'emas') {
-    toggleTemplatePanel(true);
-    if (document.getElementById('cutoff-template-panel').classList.contains('hidden')) toggleCutoffTemplate();
-    document.getElementById('cutoff-template-panel').parentElement.scrollIntoView({ block: 'center' });
-    return;
-  }
   reminderFilter = tujuan;
   renderReminderCard();
   renderTable();
@@ -3544,8 +3519,11 @@ async function initializeWorkspaceFromStorage() {
       updatePresetUI(state.activePreset);
       document.getElementById('template-editor').value = upgradeDefaultTemplate(main.template) || PRESET_CONFIGS[state.activePreset].template;
       if (main.templateCutoff) document.getElementById('template-editor-cutoff').value = main.templateCutoff;
-      if (main.cutoffDate) document.getElementById('setting-cutoff-date').value = main.cutoffDate;
-      if (main.cutoffJt) document.getElementById('setting-cutoff-jt').value = main.cutoffJt;
+      // Pilihan lama khusus Tabungan Emas tidak dipulihkan, karena tanggalnya kini dihitung otomatis
+      if (main.cutoffProduk === 'semua') {
+        document.getElementById('setting-cutoff-date').value = main.cutoffDate || '';
+        document.getElementById('setting-cutoff-jt').value = main.cutoffJt || '';
+      }
       document.getElementById('setting-cutoff-semua').checked = main.cutoffProduk === 'semua';
 
       if (main.sapaanMode) document.getElementById('setting-sapaan').value = main.sapaanMode;
@@ -5402,7 +5380,7 @@ function recomputeAndRender() {
     const cutOffs = grp.credits.map(c => getCutOffDate(c.tglKredit, grp.productKey, grp.jtFormatted)).filter(Boolean);
     grp.cutOff = cutOffs.length ? cutOffs.sort((a, b) => a - b)[0] : null;
     // Tanggal yang diisi petugas diutamakan
-    grp.cutOffManual = Boolean(manualCutOff.active && (manualCutOff.semua || grp.productKey === 'emas') && grp.jtDate && dayDiff(grp.jtDate, manualCutOff.until) <= 0);
+    grp.cutOffManual = Boolean(manualCutOff.active && grp.jtDate && dayDiff(grp.jtDate, manualCutOff.until) <= 0);
     if (grp.cutOffManual) grp.cutOff = manualCutOff.date;
     applyReminderStage(grp);
     const isSecondReminder = grp.reminderType === 'p2';

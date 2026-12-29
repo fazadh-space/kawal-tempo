@@ -1,4 +1,24 @@
 {
-  "info": [],
-  "cutoff": []
+  "info": [
+    {
+      "id": "undur-natal-2026",
+      "judul": "Cut off diundur, libur Natal dan Tahun Baru",
+      "isi": "18 Desember menjadi 7 Januari, 3 Januari menjadi 18 Januari, dan 18 Januari menjadi 25 Januari. Tanggal jatuh tempo tidak berubah. Denda Fleksi tenor 15, 30, dan 60 hari tetap berlaku.",
+      "sampai": "2027-01-25"
+    }
+  ],
+  "cutoff": [
+    {
+      "dari": "2026-12-18",
+      "ke": "2027-01-07"
+    },
+    {
+      "dari": "2027-01-03",
+      "ke": "2027-01-18"
+    },
+    {
+      "dari": "2027-01-18",
+      "ke": "2027-01-25"
+    }
+  ]
 }

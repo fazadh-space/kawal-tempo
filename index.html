@@ -23,7 +23,7 @@
   <link rel="apple-touch-icon" id="apple-touch-icon-link" href="./icon-192.png?v=3" />
 
   <!-- CSS aplikasi (Tailwind hasil build + font Plus Jakarta Sans lokal). Sumber: tailwind/input.css -->
-  <link rel="stylesheet" href="./assets/css/app.css?v=2.02.00" />
+  <link rel="stylesheet" href="./assets/css/app.css?v=2.03.00" />
   <!-- SheetJS (xlsx) v0.20.3 untuk baca & ekspor Excel/CSV (lokal) -->
   <script src="./assets/vendor/xlsx.full.min.js"></script>
   <!-- PDF.js v3.11.174 untuk ekstraksi koordinat PDF 100% lokal di browser -->
@@ -486,24 +486,23 @@
           </button>
           <div id="cutoff-template-panel" class="hidden px-3 pt-3.5 pb-1 border-t border-slate-200">
             <div id="cutoff-row-auto"><div class="sm:flex sm:gap-4 text-[13.5px] leading-snug mb-4">
-              <div class="font-bold text-slate-800 sm:w-32 shrink-0">KCA dan Fleksi</div>
+              <div class="font-bold text-slate-800 sm:w-32 shrink-0">Semua produk</div>
               <p id="cutoff-auto-note" class="text-slate-600"></p>
             </div></div>
-            <div class="sm:flex sm:gap-4 text-[13.5px] leading-snug">
-              <div id="cutoff-target" class="font-bold text-slate-800 sm:w-32 shrink-0 sm:pt-2.5"></div>
+            <div id="cutoff-row-manual" class="hidden"><div class="sm:flex sm:gap-4 text-[13.5px] leading-snug">
+              <div class="font-bold text-slate-800 sm:w-32 shrink-0 sm:pt-2.5">Semua produk</div>
               <div class="flex-1 min-w-0 mt-2 sm:mt-0">
                 <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
-                  <div id="cutoff-quick" class="flex gap-2"></div>
-                  <label id="cutoff-date-wrap" class="flex w-full sm:w-auto items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Tanggal cut off</span>
+                  <label class="flex w-full sm:w-auto items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Tanggal cut off</span>
                     <input type="date" id="setting-cutoff-date" data-onchange="handleCutOffDateChange()" class="kt-field flex-1 min-w-0 sm:flex-none min-h-[40px] px-3 text-[13.5px]" />
                   </label>
-                  <label id="cutoff-jt-wrap" class="flex w-full sm:w-auto items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Jatuh tempo sampai</span>
+                  <label class="flex w-full sm:w-auto items-center gap-2.5 text-slate-600"><span class="w-[8.25rem] sm:w-auto whitespace-nowrap">Jatuh tempo sampai</span>
                     <input type="date" id="setting-cutoff-jt" data-onchange="handleCutOffDateChange()" class="kt-field flex-1 min-w-0 sm:flex-none min-h-[40px] px-3 text-[13.5px]" />
                   </label>
                 </div>
                 <p id="cutoff-rule-note" class="text-slate-600 mt-2.5"></p>
               </div>
-            </div>
+            </div></div>
             <input type="checkbox" id="setting-cutoff-semua" class="hidden" tabindex="-1" aria-hidden="true" />
             <div class="flex flex-wrap gap-x-6 mt-2 text-[13px] font-bold text-pegadaian-700">
               <button type="button" id="btn-cutoff-text" data-onclick="toggleCutoffText()" aria-expanded="false" class="min-h-[44px] cursor-pointer">Ubah kalimat pesan</button>
@@ -643,7 +642,7 @@
         <img src="./icon-192.png?v=3" alt="" class="w-10 h-10 rounded-xl" />
         <div class="text-left leading-tight">
           <div class="text-sm font-bold text-slate-800">Kawal Tempo</div>
-          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.02.00</span> · diperbarui 29 Des 2026</div>
+          <div class="text-[11px] text-slate-500 mt-0.5"><span id="app-version-text">Versi 2.03.00</span> · diperbarui 29 Des 2026</div>
           <div class="sm:hidden flex items-center gap-1.5 text-xs text-slate-500 mt-0.5"><span class="save-status-dot w-2 h-2 rounded-full bg-emerald-300"></span><span class="save-status-text">Tersimpan otomatis</span></div>
         </div>
       </div>
@@ -1130,7 +1129,7 @@
   </div>
 
   <!-- JAVASCRIPT APPLICATION LOGIC (dipisah ke file agar bisa memakai Content-Security-Policy ketat) -->
-  <script src="./assets/js/app.js?v=2.02.00"></script>
+  <script src="./assets/js/app.js?v=2.03.00"></script>
   <!-- Tur panduan (dibuat lokal, tanpa library luar) -->
   <div id="tour-root" class="tour-hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title">
     <div id="tour-blocker"></div>

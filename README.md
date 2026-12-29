@@ -16,7 +16,7 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
 - 3 jenis produk: **Gadai KCA**, **Gadai Fleksi**, **Gadai Tabungan Emas**, dikenali **otomatis** dari kode produk di No. Surat (`01` = KCA, `12` = Fleksi, `32` = Tabungan Emas) dan boleh dicampur dalam satu unggahan. Jika No. Surat tidak memuat kode produk, aplikasi memakai nama file (mis. `…Flexy…`, `…Emas…`), lalu Gadai KCA sebagai anggapan awal
 - Setelah file dibaca tampil ringkasan "N surat siap dijadikan pesan" (jumlah per produk dan uang pinjaman) dengan satu tombol **Lanjut kirim pesan**
 - **Tambah file** menggabungkan laporan PDF lain di hari yang sama; surat yang sama tidak dihitung dua kali
-- Batas akhir pembayaran dihitung **otomatis per produk** (KCA dan Fleksi H-3 sebelum cut off, Tabungan Emas tanpa batas akhir; bila tanggal kredit tidak ada: KCA +3 hari, Fleksi +15 hari) dan bisa diubah per baris lewat **Tampilkan semua kolom**
+- Batas akhir pembayaran dihitung **otomatis per produk** (KCA dan Fleksi H-3 sebelum cut off, Tabungan Emas tanpa batas akhir pembayaran online; bila tanggal kredit tidak ada: KCA +3 hari, Fleksi +15 hari) dan bisa diubah per baris lewat **Tampilkan semua kolom**
 - **Atur kolom** muncul otomatis saat data Excel/CSV dimuat, untuk membetulkan kolom yang salah terbaca
 - Ekspor data campuran diberi nama `Data_Jatuh_Tempo_CAMPURAN_<tanggal>`
 - Tabel **Isi laporan** yang bisa diubah langsung (di HP: ketuk nasabahnya), ekspor ke CSV / Excel
@@ -52,7 +52,7 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
 - Progres tersimpan otomatis di perangkat (IndexedDB)
 - Notifikasi **Versi baru tersedia**: setelah pembaruan diunggah, petugas melihat spanduk (di HP berupa kotak di bawah layar) dengan tombol **Muat ulang sekarang** dan daftar **Apa yang baru?**
 - **Riwayat kirim**: laporan PDF baru dicocokkan per No. Surat. Nasabah yang sudah diingatkan di hari sebelumnya bertanda "Diingatkan" beserta tanggalnya, dan nasabah yang tidak ada lagi di laporan terbaru tidak dikirimi
-- **Template akan cut off**: petugas mengisi *Tanggal cut off* dan *Untuk jatuh tempo sampai dengan* di panel template, lalu nasabah yang termasuk otomatis memakai template ini dan naik ke atas daftar. Tidak dipakai lagi setelah tanggalnya lewat. Untuk KCA dan Fleksi, tanggal cut off (3 dan 18) dihitung otomatis dari tanggal kredit lewat `cutOffRule` di `assets/js/app.js`, dan template ini aktif mulai H-4. Pengisian manual hanya untuk Tabungan Emas; tekan *Jadwal diubah pusat?* bila tanggalnya berubah untuk semua produk
+- **Template akan cut off**: tanggal cut off (3 dan 18) KCA, Fleksi, dan Tabungan Emas dihitung otomatis dari tanggal kredit lewat `cutOffRule` di `assets/js/app.js`, dan template ini aktif mulai H-4. Pengunduran jadwal dari pusat ditulis di `info.json`. Bila belum tercatat di sana, petugas bisa menekan *Jadwal diubah pusat?* lalu mengisi *Tanggal cut off* dan *Jatuh tempo sampai* untuk semua produk
 - Peringatan bila laporan tidak diunduh hari ini (dibaca dari penanda waktu di nama file RPT)
 - Menu **Keamanan Data** di footer (lihat [Privasi & keamanan data](#privasi--keamanan-data))
 - Tombol **Beri Masukan** di footer: pilih bintang & jenis masukan, lalu Google Form terbuka di tab baru dengan rating, jenis masukan, perangkat (HP Android / iPhone / Komputer/Laptop), dan versi aplikasi sudah terisi. Jawaban masuk ke Google Sheets rekap admin
@@ -108,7 +108,7 @@ Nomor dicek otomatis saat data dimuat. Nomor yang bermasalah masuk kategori **No
 
 ## Lonceng Pemberitahuan
 
-- **Perlu dikerjakan hari ini** dihitung di perangkat: muat ulang laporan menjelang cut off (H-4, disusun seperti isian Passion: produk dan satu rentang jatuh tempo yang mencakup semua tenor; KCA dan Fleksi dicek sendiri-sendiri karena diunduh terpisah), laporan belum dimuat, nasabah akan cut off yang belum diingatkan, surat yang masih berasal dari laporan hari sebelumnya, outlet libur besok, tanggal cut off Tabungan Emas belum dipilih, dan nomor baru yang belum diperbarui di Passion.
+- **Perlu dikerjakan hari ini** dihitung di perangkat: muat ulang laporan menjelang cut off (H-4, disusun seperti isian Passion: produk dan satu rentang jatuh tempo yang mencakup semua tenor; KCA, Fleksi, dan Tabungan Emas dicek sendiri-sendiri karena diunduh terpisah), laporan belum dimuat, nasabah akan cut off yang belum diingatkan, surat yang masih berasal dari laporan hari sebelumnya, outlet libur besok, dan nomor baru yang belum diperbarui di Passion.
 - **Info** dibaca dari `info.json`. Mengubah berkas ini cukup untuk mengumumkan sesuatu ke semua perangkat, tanpa menaikkan versi:
 
 ```json
@@ -188,7 +188,7 @@ npm install
 npm run build:css
 ```
 
-Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.02.00">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
+Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.03.00">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
 
 > **Content-Security-Policy:** jangan menambah `onclick="…"`, `<script>` di dalam HTML, atau skrip/CSS dari situs lain, karena akan diblokir browser. Pakai `data-onclick="namaFungsi('teks', this.dataset.key)"` (fungsi harus berupa `function` biasa di `app.js`) atau `addEventListener`.
 
