@@ -1,11 +1,10 @@
 /* Service Worker - Kawal Tempo */
-const APP_VERSION = '2.03.00'; // besar.fitur.perbaikan
+const APP_VERSION = '2.03.01'; // besar.fitur.perbaikan
 const CACHE_NAME = 'pegadaian-wa-pwa-v' + APP_VERSION;
 // Ditampilkan di tombol "Apa yang baru?" pada spanduk pembaruan. Perbarui setiap rilis.
 const WHATS_NEW = [
-  'Cut off libur Natal dan Tahun Baru diundur: 18 Des ke 7 Jan, 3 Jan ke 18 Jan, 18 Jan ke 25 Jan',
-  'Cut off Tabungan Emas dihitung otomatis, tidak perlu dipilih petugas lagi',
-  'Pengingat muat ulang laporan kini mencakup KCA, Fleksi, dan Tabungan Emas'
+  'Tur panduan diperbarui: lonceng, nasabah akan cut off, dan cara membetulkan nomor yang salah',
+  'Buka lagi kapan saja lewat tombol Panduan di kanan atas'
 ];
 const CORE_ASSETS = [
   './',
@@ -16,8 +15,8 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-192.png',
   './icon-maskable-512.png',
-  './assets/css/app.css?v=2.03.00',
-  './assets/js/app.js?v=2.03.00',
+  './assets/css/app.css?v=2.03.01',
+  './assets/js/app.js?v=2.03.01',
   './assets/fonts/plus-jakarta-sans-latin-400-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-500-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-600-normal.woff2',

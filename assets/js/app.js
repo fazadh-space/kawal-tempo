@@ -3653,22 +3653,22 @@ const TOUR_DONE_KEY = 'pegadaian-wa-tour-done-v1';
 const TOUR_STEPS = [
   { title: 'Kenalan dengan Kawal Tempo',
     text: 'Ikuti 8 langkah singkat untuk mengirim pengingat jatuh tempo ke nasabah. Tur ini bisa dibuka lagi kapan saja lewat tombol <b>Panduan</b> di kanan atas.' },
-  { target: '[data-tour="upload"]', page: 'converter', title: '1. Masukkan laporan',
-    text: 'Pilih file PDF <b>Daftar Jatuh Tempo</b> yang diunduh dari Passion, boleh beberapa sekaligus. File Excel atau CSV juga bisa. KCA, Fleksi, dan Tabungan Emas dikenali sendiri.' },
-  { target: '[data-tour="preview-table"]', page: 'converter', sample: true, title: '2. Periksa isi laporan',
-    text: 'Semua surat yang terbaca tampil di sini. Kalau ada yang keliru, ketuk isinya lalu ubah langsung.' },
-  { target: '[data-tour="transfer"]', page: 'converter', sample: true, title: '3. Lanjut kirim pesan',
-    text: 'Satu tombol ini menyusun pesan untuk setiap nasabah. Bila laporan hari ini lebih dari satu file, tambahkan dulu semuanya.' },
+  { target: '#btn-notif', page: 'converter', title: '1. Lihat lonceng dulu',
+    text: 'Lonceng mencatat tugas hari ini: nasabah yang akan cut off, serta laporan yang perlu diunduh dari Passion lengkap dengan tanggalnya.' },
+  { target: '[data-tour="upload"]', page: 'converter', title: '2. Masukkan laporan',
+    text: 'Pilih file PDF <b>Daftar Jatuh Tempo</b> dari Passion, boleh beberapa sekaligus. Muat laporan terbaru sebelum mengirim, supaya nasabah yang sudah membayar tidak ikut dikirimi.' },
+  { target: '[data-tour="siap"]', page: 'converter', sample: true, title: '3. Periksa, lalu lanjut',
+    text: 'Cocokkan jumlah suratnya. Isinya tampil di bawah, dan bisa dibetulkan dengan mengetuknya. Kalau sudah sesuai, tekan <b>Lanjut kirim pesan</b>.' },
   { target: '[data-tour="unit"]', page: 'sender', title: '4. Isi nama unit',
     text: 'Nama unit muncul di setiap pesan: <i>“Kami dari … mau menginformasikan…”</i>. Cukup diisi sekali, otomatis tersimpan.' },
-  { target: '[data-tour="template"]', page: 'sender', open: 'template', title: '5. Sesuaikan pesan bila perlu',
-    text: 'Template dipilih otomatis sesuai produk nasabah. Lewat <b>Ubah template pesan</b>, Anda bisa mengganti isi pesan, sapaan, dan batas akhir pembayaran online.' },
-  { target: '[data-tour="list"]', page: 'sender', title: '6. Kirim dari daftar',
-    text: 'Nasabah dikelompokkan menurut tanggal jatuh tempo. Tekan <b>Kirim WA</b>, WhatsApp terbuka dengan pesan sudah terisi, lalu tekan kirim. Nasabah otomatis tercentang. Nomor yang tidak bisa dikirimi diberi tanda merah.' },
-  { target: '[data-tour="send"]', page: 'sender', open: 'sheet', title: '7. Baca pesannya dulu',
-    text: 'Ketuk nama nasabah untuk membaca pesannya sebelum dikirim. Kalau WhatsApp menyatakan nomornya tidak terdaftar, tekan <b>Nomor tidak ada WA</b>.' },
+  { target: '[data-tour="list"]', page: 'sender', title: '5. Kirim dari daftar',
+    text: 'Tekan <b>Kirim WA</b>. WhatsApp terbuka dengan pesan sudah terisi, lalu tekan kirim. Nasabah otomatis tercentang. Mulai H-4, yang <b>akan cut off</b> tampil paling atas.' },
+  { target: '[data-tour="send"]', page: 'sender', open: 'sheet', title: '6. Baca pesannya dulu',
+    text: 'Ketuk nama nasabah untuk membaca pesannya. Kalau nomornya tidak terdaftar di WhatsApp, tekan <b>Nomor tidak ada WA</b> di bawah. Kalimatnya bisa diganti lewat <b>Ubah template pesan</b> (di HP ada di tombol titik tiga).' },
+  { target: 'bermasalah', page: 'sender', title: '7. Betulkan nomor yang salah',
+    text: 'Nomor yang tidak bisa dikirimi bertanda merah. Saat nasabah datang ke outlet, tekan <b>Perbaiki nomor</b>, catat nomor barunya, lalu kirim pesannya.' },
   { target: '[data-tour="report"]', page: 'sender', title: '8. Pantau dan laporkan',
-    text: 'Angka di sini menunjukkan siapa yang perlu dikirimi dan yang sudah diingatkan. Tekan salah satunya untuk menyaring. <b>Ekspor Excel</b> di akhir hari untuk laporan ke atasan.' },
+    text: 'Tekan salah satu angka untuk menyaring daftar. Anda diingatkan jeda setiap beberapa pesan, supaya nomor WA unit tidak dianggap spam. Di akhir hari, tekan <b>Ekspor Excel</b> untuk laporan ke atasan (di HP ada di tombol titik tiga).' },
   { title: 'Selesai, Anda siap mengirim!',
     text: 'Mulai dengan memasukkan laporan jatuh tempo hari ini, atau coba dulu dengan data contoh. Data contoh tidak membuka WhatsApp, jadi aman untuk latihan.', last: true }
 ];
@@ -3743,12 +3743,20 @@ function handleTourKey(e) {
   else if (e.key === 'ArrowLeft') tourPrev();
 }
 
+// Langkah nomor bermasalah menunjuk nasabahnya langsung; bila tidak ada, menunjuk angka "Nomor bermasalah"
+function tourTarget(step) {
+  if (!step.target) return null;
+  if (step.target !== 'bermasalah') return document.querySelector(step.target);
+  const link = document.querySelector('#nasabah-tbody button[data-onclick^="openPerbaikanFor"]');
+  return (link && link.closest('.kt-org')) || document.getElementById('stat-invalid')?.parentElement || null;
+}
+
 function showTourStep() {
   const step = TOUR_STEPS[tourState.index];
   const total = TOUR_STEPS.length - 2; // tanpa layar pembuka & penutup
   if (step.page && getActiveMainTab() !== step.page) switchMainTab(step.page, true);
   setTourSample(Boolean(step.sample));
-  // Langkah 1 menunjuk kotak unggah; bila laporan sudah dimuat, kotaknya memang tidak tampil
+  // Langkah 2 menunjuk kotak unggah; bila laporan sudah dimuat, kotaknya memang tidak tampil
   toggleTemplatePanel(step.open === 'template');
   if (step.open === 'sheet') openPreviewSheet(); else closePreviewSheet();
 
@@ -3761,7 +3769,7 @@ function showTourStep() {
   document.getElementById('tour-btn-next').textContent = step.last ? 'Selesai' : (tourState.index === 0 ? 'Mulai tur →' : 'Lanjut →');
   document.getElementById('tour-btn-demo').classList.toggle('hidden', !step.last);
 
-  const el = step.target ? document.querySelector(step.target) : null;
+  const el = tourTarget(step);
   if (el && el.offsetParent !== null) {
     const r = el.getBoundingClientRect();
     const tall = r.height > window.innerHeight * 0.55;
@@ -3779,7 +3787,7 @@ function positionTourStep() {
   const spot = document.getElementById('tour-spot');
   const card = document.getElementById('tour-card');
   const step = TOUR_STEPS[tourState.index];
-  const el = step.target ? document.querySelector(step.target) : null;
+  const el = tourTarget(step);
 
   if (!el || el.offsetParent === null) {
     root.classList.add('tour-center');

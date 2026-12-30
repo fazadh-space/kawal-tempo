@@ -47,7 +47,7 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
   - WhatsApp tidak mengumumkan batas pasti, jadi angka ini hanya saran. Balasan nasabah tidak bisa dibaca aplikasi sehingga tidak ikut dihitung
 
 **Lainnya**
-- **Tur Panduan** 8 langkah (masukkan laporan → periksa → nama unit → kirim WhatsApp → laporan) yang muncul otomatis saat pertama kali dibuka dan bisa diulang lewat tombol **Panduan** di header
+- **Tur Panduan** 8 langkah (lonceng → masukkan laporan → periksa → nama unit → kirim WhatsApp → baca pesan → nomor bermasalah → laporan) yang muncul otomatis saat pertama kali dibuka dan bisa diulang lewat tombol **Panduan** di header
 - Bisa dipasang di HP/desktop sebagai aplikasi (PWA) dan berjalan offline, dengan ikon khusus Android (*maskable*) yang tetap rapi di semua bentuk ikon
 - Progres tersimpan otomatis di perangkat (IndexedDB)
 - Notifikasi **Versi baru tersedia**: setelah pembaruan diunggah, petugas melihat spanduk (di HP berupa kotak di bawah layar) dengan tombol **Muat ulang sekarang** dan daftar **Apa yang baru?**
@@ -188,7 +188,7 @@ npm install
 npm run build:css
 ```
 
-Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.03.00">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
+Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.03.01">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
 
 > **Content-Security-Policy:** jangan menambah `onclick="…"`, `<script>` di dalam HTML, atau skrip/CSS dari situs lain, karena akan diblokir browser. Pakai `data-onclick="namaFungsi('teks', this.dataset.key)"` (fungsi harus berupa `function` biasa di `app.js`) atau `addEventListener`.
 
