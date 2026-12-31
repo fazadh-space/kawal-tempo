@@ -343,7 +343,10 @@ async function triggerNativePwaInstall() {
 const IDB_NAME = 'PegadaianWATrackerDB';
 const IDB_STORE = 'sessions';
 
+let idbConn = null; // sambungan dipakai ulang, supaya penulisan bisa langsung dimulai saat tombol ditekan
+
 function openLocalIndexedDB() {
+  if (idbConn) return Promise.resolve(idbConn);
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB tidak tersedia'));
@@ -356,18 +359,35 @@ function openLocalIndexedDB() {
         idb.createObjectStore(IDB_STORE);
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      idbConn = req.result;
+      idbConn.onclose = () => { idbConn = null; };
+      idbConn.onversionchange = () => { idbConn.close(); idbConn = null; };
+      resolve(idbConn);
+    };
     req.onerror = () => reject(req.error);
   });
 }
 
-async function idbPut(key, val) {
-  const idb = await openLocalIndexedDB();
-  return new Promise((resolve, reject) => {
+// entries: { bagian: isi }. Semua bagian ditulis dalam satu transaksi: tersimpan semua atau tidak sama sekali.
+let idbWriteCount = 0;
+function idbPut(entries) {
+  idbWriteCount++;
+  const tulis = (idb) => new Promise((resolve, reject) => {
     const tx = idb.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).put(val, key);
+    const store = tx.objectStore(IDB_STORE);
+    Object.entries(entries).forEach(([key, val]) => store.put(val, key));
     tx.oncomplete = () => resolve(true);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+    if (tx.commit) tx.commit(); // tidak menunggu, supaya tetap tersimpan walau aplikasi langsung ditutup
+    announceSaved();
+  });
+  if (!idbConn) return openLocalIndexedDB().then(tulis);
+  return tulis(idbConn).catch((err) => {
+    if (!err || err.name !== 'InvalidStateError') throw err;
+    idbConn = null; // sambungan ditutup browser: buka lagi
+    return openLocalIndexedDB().then(tulis);
   });
 }
 
@@ -393,14 +413,68 @@ async function idbGetAll() {
 
 const AppStorage = {
   ready: true,
-  async saveSection(sectionKey, payload) {
-    await idbPut(sectionKey, payload);
-    return true;
+  saveSection(sectionKey, payload) {
+    return idbPut({ [sectionKey]: payload });
+  },
+  saveSections(entries) {
+    return idbPut(entries);
   },
   async loadAllSections() {
     return await idbGetAll();
   }
 };
+
+// ==================== SELARAS ANTAR TAB ====================
+// Aplikasi bisa terbuka di beberapa tab sekaligus (misalnya tab browser dan aplikasi terpasang).
+// Setiap kali satu tab menyimpan, penanda di localStorage berubah dan tab lain memuat ulang datanya,
+// supaya tab yang isinya lama tidak menimpa tanda kirim atau memunculkan lagi data yang sudah dihapus.
+const SAVE_STAMP_KEY = 'kawal-tempo-simpan-v1'; // hanya penanda waktu, tanpa data nasabah
+const TAB_ID = Math.random().toString(36).slice(2);
+let seenSaveStamp = '';
+let tabSyncNeeded = false;
+let tabSyncRunning = null;
+
+function readSaveStamp() {
+  try { return localStorage.getItem(SAVE_STAMP_KEY) || ''; } catch (e) { return seenSaveStamp; }
+}
+
+function announceSaved() {
+  if (readSaveStamp() !== seenSaveStamp) tabSyncNeeded = true;
+  seenSaveStamp = `${TAB_ID}|${Date.now()}|${idbWriteCount}`;
+  try { localStorage.setItem(SAVE_STAMP_KEY, seenSaveStamp); } catch (e) { /* penyimpanan diblokir: hanya tab ini */ }
+}
+
+function syncFromOtherTabs() {
+  if (readSaveStamp() !== seenSaveStamp) tabSyncNeeded = true;
+  if (!tabSyncNeeded || !appBootstrapped || tourState.active) return Promise.resolve();
+  if (!tabSyncRunning) tabSyncRunning = pullFromOtherTabs().finally(() => { tabSyncRunning = null; });
+  return tabSyncRunning;
+}
+
+async function pullFromOtherTabs() {
+  try {
+    while (tabSyncNeeded) {
+      tabSyncNeeded = false;
+      seenSaveStamp = readSaveStamp();
+      const before = idbWriteCount;
+      const saved = await AppStorage.loadAllSections();
+      // Petugas menekan sesuatu di tab ini selagi membaca: baca sekali lagi
+      if (idbWriteCount !== before) { tabSyncNeeded = true; continue; }
+      applySavedSections(saved);
+    }
+  } catch (err) {
+    console.error('Gagal menyelaraskan dengan tab lain:', err);
+  }
+}
+
+window.addEventListener('storage', (e) => {
+  if (e.key === SAVE_STAMP_KEY && e.newValue) syncFromOtherTabs();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncFromOtherTabs();
+  else flushWorkspaceSave();
+});
+window.addEventListener('pagehide', () => flushWorkspaceSave());
 
 // ==================== NOTIFIKASI "VERSI BARU TERSEDIA" ====================
 // Service worker versi baru tidak langsung aktif. Ia menunggu sampai petugas menekan
@@ -575,8 +649,8 @@ _Abaikan jika sudah melakukan pembayaran_`
   emas: {
     label: 'Gadai Tabungan Emas',
     productText: 'Gadai Tabungan Emas',
-    hasBatasAkhir: false,
-    defaultBatasDays: 0,
+    hasBatasAkhir: true,
+    defaultBatasDays: 3,
     template:
 `Selamat {Sapaan} Bapak/Ibu *{Nama}*
 
@@ -584,7 +658,7 @@ Kami dari {Unit} menginformasikan dan mengingatkan bahwa kredit Gadai Tabungan E
 
 {DaftarKredit}
 
-Mohon segera dilakukan pembayaran atau perpanjangan. Jika tidak ada pembayaran atau perpanjangan, saldo tabungan emas dapat diproses lelang sesuai ketentuan.
+Mohon segera dilakukan pembayaran atau perpanjangan. Batas akhir pembayaran online *{BatasAkhir}*. Jika tidak ada pembayaran atau perpanjangan, saldo tabungan emas dapat diproses lelang sesuai ketentuan.
 
 Bila ada pertanyaan, silakan balas pesan ini.
 
@@ -618,13 +692,27 @@ Mohon untuk segera dilakukan pembayaran atau perpanjang sebelum tanggal jatuh te
 
 Terima kasih.
 
+_Abaikan jika sudah melakukan pembayaran_`,
+// Tabungan Emas sampai versi 2.03.01, sebelum memakai batas akhir pembayaran online
+`Selamat {Sapaan} Bapak/Ibu *{Nama}*
+
+Kami dari {Unit} menginformasikan dan mengingatkan bahwa kredit Gadai Tabungan Emas Bapak/Ibu {StatusJT} *{JatuhTempo}*.
+
+{DaftarKredit}
+
+Mohon segera dilakukan pembayaran atau perpanjangan. Jika tidak ada pembayaran atau perpanjangan, saldo tabungan emas dapat diproses lelang sesuai ketentuan.
+
+Bila ada pertanyaan, silakan balas pesan ini.
+
+Terima kasih.
+
 _Abaikan jika sudah melakukan pembayaran_`
 ];
 
 function upgradeDefaultTemplate(text) {
   const i = OLD_DEFAULT_TEMPLATES.indexOf(String(text || '').replace(/\r\n/g, '\n').trim());
   if (i < 0) return text;
-  return i === 1 ? PRESET_CONFIGS.emas.template : PRESET_CONFIGS.kca.template;
+  return i >= 1 ? PRESET_CONFIGS.emas.template : PRESET_CONFIGS.kca.template;
 }
 
 // ==================== APPLICATION STATE ====================
@@ -642,6 +730,7 @@ let state = {
   detectedPreset: null,
   rawHeaders: [],
   rawRows: [],
+  importMapping: {},      // susunan kolom file Excel/CSV di Data laporan, terpisah dari daftar di Kirim pesan
   mapping: {
     noSbg: -1,
     rubrik: -1,
@@ -662,7 +751,7 @@ let state = {
   phoneChoiceMap: {},     // groupKey -> 0 atau 1
   batasOverrideMap: {},   // groupKey -> 'dd-mm-yyyy'
   sentStatusMap: {},      // groupKey -> timestamp string
-  noWaMap: {},            // nomor WA (62...) -> tanggal ditandai "Tidak ada WA" (disimpan terpisah, tidak ikut terhapus)
+  noWaMap: {},            // nomor WA (62...) -> tanggal ditandai "Tidak ada WA" (disimpan terpisah, dihapus lewat Keamanan data)
   goneRows: [],           // baris yang tidak ada lagi di laporan terbaru (sudah bayar / sudah cut off)
   reportMeta: { loaded: {}, files: '', matched: false },  // kapan tiap baris dimuat & laporan terakhir
   selectedGroupKey: null,
@@ -671,6 +760,7 @@ let state = {
 
 let saveTimer = null;
 let pendingSections = new Set();
+let saveQueued = false;
 let appBootstrapped = false;
 let clearSenderConfirmPending = false;
 let clearSenderConfirmTimer = null;
@@ -789,43 +879,33 @@ function parseFlexibleDate(val) {
     const dateInfo = new Date(utcValue * 1000);
     return new Date(dateInfo.getUTCFullYear(), dateInfo.getUTCMonth(), dateInfo.getUTCDate());
   }
-  const s = String(val).trim();
+  const s = String(val).trim().replace(/[ T]\d{1,2}[:.]\d{2}([:.]\d{2}(\.\d+)?)?Z?$/, '');
   if (!s) return null;
 
+  // Tanggal yang tidak ada di kalender (31-02, bulan ke-25) ditolak, tidak digeser ke tanggal lain
+  const make = (year, month, day) => {
+    const d = new Date(year < 100 ? year + 2000 : year, month, day);
+    return d.getMonth() === month && d.getDate() === day ? d : null;
+  };
+
   // Format DD-MM-YYYY atau DD/MM/YYYY atau DD.MM.YYYY
-  const dmy = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
-  if (dmy) {
-    let day = parseInt(dmy[1], 10);
-    let month = parseInt(dmy[2], 10) - 1;
-    let year = parseInt(dmy[3], 10);
-    if (year < 100) year += 2000;
-    const d = new Date(year, month, day);
-    if (!isNaN(d.getTime())) return d;
-  }
+  const dmy = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/);
+  if (dmy) return make(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
 
   // Format YYYY-MM-DD
   const ymd = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
-  if (ymd) {
-    const year = parseInt(ymd[1], 10);
-    const month = parseInt(ymd[2], 10) - 1;
-    const day = parseInt(ymd[3], 10);
-    const d = new Date(year, month, day);
-    if (!isNaN(d.getTime())) return d;
-  }
+  if (ymd) return make(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
 
-  // Format "2 Desember 2026"
-  const textMonth = s.match(/^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})$/);
-  if (textMonth) {
-    const day = parseInt(textMonth[1], 10);
-    const mIdx = BULAN_ID.findIndex(b => b.toLowerCase() === textMonth[2].toLowerCase());
-    const year = parseInt(textMonth[3], 10);
-    if (mIdx !== -1) {
-      const d = new Date(year, mIdx, day);
-      if (!isNaN(d.getTime())) return d;
-    }
-  }
+  // Format "2 Desember 2026" atau "2-Des-26"
+  const textMonth = s.match(/^(\d{1,2})[\s-]+([a-zA-Z]{3,})[\s-]+(\d{4}|\d{2})$/);
+  const month = textMonth ? BULAN_LAPORAN[textMonth[2].slice(0, 3).toLowerCase()] : undefined;
+  return month === undefined ? null : make(Number(textMonth[3]), month, Number(textMonth[1]));
+}
 
-  return null;
+// Terisi tetapi bukan tanggal yang benar
+function isBadDate(val) {
+  const s = String(val ?? '').trim();
+  return s !== '' && s !== '-' && !parseFlexibleDate(val);
 }
 
 function formatDateID(dateObj) {
@@ -1059,88 +1139,94 @@ function updateSaveStatusBadge(status, detailText = '') {
   document.querySelectorAll('.save-status-text').forEach(t => { t.textContent = label; });
 }
 
-function scheduleSaveWorkspace(sections = ['main']) {
+// Tersimpan begitu tombol ditekan. Hanya ketikan yang ditunda sebentar (delay) agar tidak menyimpan tiap huruf.
+function scheduleSaveWorkspace(sections = ['main'], delay = 0) {
   if (!appBootstrapped) return;
   sections.forEach(s => pendingSections.add(s));
   updateSaveStatusBadge('saving');
-
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    const toSave = Array.from(pendingSections);
-    pendingSections.clear();
+  saveTimer = null;
+  if (delay) saveTimer = setTimeout(flushWorkspaceSave, delay);
+  else if (!saveQueued) {
+    saveQueued = true;
+    queueMicrotask(flushWorkspaceSave); // setelah semua perubahan pada ketukan yang sama selesai
+  }
+}
 
-    try {
-      if (toSave.includes('main')) {
-        const mainPayload = {
-          cabang: document.getElementById('input-cabang').value,
-          activePreset: state.activePreset,
-          template: document.getElementById('template-editor').value,
-          templateCutoff: document.getElementById('template-editor-cutoff').value,
-          cutoffDate: document.getElementById('setting-cutoff-date').value,
-          cutoffJt: document.getElementById('setting-cutoff-jt').value,
-          cutoffProduk: document.getElementById('setting-cutoff-semua').checked ? 'semua' : '',
-          sapaanMode: document.getElementById('setting-sapaan').value,
-          batasMode: document.getElementById('setting-batas-mode').value,
-          batasDays: document.getElementById('setting-batas-days').value,
-          batasDate: document.getElementById('setting-batas-date').value,
-          mergeCredits: document.getElementById('setting-merge-credits').checked,
-          activeMainTab: state.activeMainTab,
-          sortMode: document.getElementById('sort-jatuh-tempo')?.value || 'jt_asc',
-          produkFilter: document.getElementById('filter-produk')?.value || 'all',
-          sourceLabel: state.sourceLabel || '',
-          detectedPreset: state.detectedPreset || '',
-          mapping: state.mapping,
-          sentStatusMap: state.sentStatusMap,
-          phoneChoiceMap: state.phoneChoiceMap,
-          batasOverrideMap: state.batasOverrideMap,
-          selectedGroupKey: state.selectedGroupKey || '',
-          updatedAt: Date.now()
-        };
-        await AppStorage.saveSection('main', mainPayload);
-      }
+async function flushWorkspaceSave() {
+  saveQueued = false;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!appBootstrapped || !pendingSections.size) return;
+  const entries = {};
+  if (pendingSections.has('main')) {
+    entries.main = {
+      cabang: document.getElementById('input-cabang').value,
+      activePreset: state.activePreset,
+      template: document.getElementById('template-editor').value,
+      templateCutoff: document.getElementById('template-editor-cutoff').value,
+      cutoffDate: document.getElementById('setting-cutoff-date').value,
+      cutoffJt: document.getElementById('setting-cutoff-jt').value,
+      cutoffProduk: document.getElementById('setting-cutoff-semua').checked ? 'semua' : '',
+      sapaanMode: document.getElementById('setting-sapaan').value,
+      batasMode: document.getElementById('setting-batas-mode').value,
+      batasDays: document.getElementById('setting-batas-days').value,
+      batasDate: document.getElementById('setting-batas-date').value,
+      mergeCredits: document.getElementById('setting-merge-credits').checked,
+      activeMainTab: state.activeMainTab,
+      sortMode: document.getElementById('sort-jatuh-tempo')?.value || 'jt_asc',
+      produkFilter: document.getElementById('filter-produk')?.value || 'all',
+      sourceLabel: state.sourceLabel || '',
+      detectedPreset: state.detectedPreset || '',
+      mapping: state.mapping,
+      sentStatusMap: state.sentStatusMap,
+      phoneChoiceMap: state.phoneChoiceMap,
+      batasOverrideMap: state.batasOverrideMap,
+      selectedGroupKey: state.selectedGroupKey || '',
+      updatedAt: Date.now()
+    };
+  }
+  if (pendingSections.has('dataset')) {
+    entries.dataset = {
+      hasDataset: state.rawRows.length + state.goneRows.length > 0,
+      rawHeadersJson: JSON.stringify(state.rawHeaders),
+      rawRowsJson: JSON.stringify(state.rawRows),
+      goneRowsJson: JSON.stringify(state.goneRows),
+      reportMetaJson: JSON.stringify(state.reportMeta),
+      updatedAt: Date.now()
+    };
+  }
+  if (pendingSections.has('nowa')) {
+    entries.nowa = { map: state.noWaMap, updatedAt: Date.now() };
+  }
+  if (pendingSections.has('converter')) {
+    entries.converter = {
+      activeSourceSubTab: state.activeSourceSubTab,
+      targetType: state.converter.targetType,
+      fileNames: state.converter.fileNames,
+      scopesJson: JSON.stringify(state.converter.scopes || []),
+      rowsJson: JSON.stringify(state.converter.rows),
+      importedHeadersJson: JSON.stringify(state.importedSheetHeaders),
+      importMappingJson: JSON.stringify(state.importMapping),
+      importedRowsJson: JSON.stringify(state.importedSheetRows),
+      updatedAt: Date.now()
+    };
+  }
+  pendingSections.clear();
 
-      if (toSave.includes('dataset')) {
-        const datasetPayload = {
-          hasDataset: state.rawRows.length > 0,
-          rawHeadersJson: JSON.stringify(state.rawHeaders),
-          rawRowsJson: JSON.stringify(state.rawRows),
-          goneRowsJson: JSON.stringify(state.goneRows),
-          reportMetaJson: JSON.stringify(state.reportMeta),
-          updatedAt: Date.now()
-        };
-        await AppStorage.saveSection('dataset', datasetPayload);
-      }
-
-      if (toSave.includes('nowa')) {
-        await AppStorage.saveSection('nowa', { map: state.noWaMap, updatedAt: Date.now() });
-      }
-
-      if (toSave.includes('converter')) {
-        const converterPayload = {
-          activeSourceSubTab: state.activeSourceSubTab,
-          targetType: state.converter.targetType,
-          fileNames: state.converter.fileNames,
-          scopesJson: JSON.stringify(state.converter.scopes || []),
-          rowsJson: JSON.stringify(state.converter.rows),
-          importedHeadersJson: JSON.stringify(state.importedSheetHeaders),
-          importedRowsJson: JSON.stringify(state.importedSheetRows),
-          updatedAt: Date.now()
-        };
-        await AppStorage.saveSection('converter', converterPayload);
-      }
-
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      updateSaveStatusBadge('saved', timeStr);
-    } catch (err) {
-      console.error('Gagal menyimpan sesi:', err);
-      updateSaveStatusBadge('error');
-    }
-  }, 300);
+  try {
+    await AppStorage.saveSections(entries);
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    updateSaveStatusBadge('saved', timeStr);
+  } catch (err) {
+    console.error('Gagal menyimpan sesi:', err);
+    updateSaveStatusBadge('error');
+  }
 }
 
 function saveSettingsToStorage() {
-  scheduleSaveWorkspace(['main']);
+  scheduleSaveWorkspace(['main'], 300);
 }
 
 function saveSentToStorage() {
@@ -1166,17 +1252,19 @@ const PERBAIKAN_CATEGORIES = [
 ];
 const perbaikanStore = { records: {} };
 const perbaikanUi = { filter: 'semua', editingId: null, error: '' };
-let perbaikanSaveTimer = null;
+let perbaikanSaveQueued = false;
 const perbaikanSeen = new Set();
 let wipePerbaikanPending = false;
 let wipePerbaikanTimer = null;
 
 function savePerbaikanStore() {
-  if (perbaikanSaveTimer) clearTimeout(perbaikanSaveTimer);
-  perbaikanSaveTimer = setTimeout(() => {
+  if (perbaikanSaveQueued) return;
+  perbaikanSaveQueued = true;
+  queueMicrotask(() => {
+    perbaikanSaveQueued = false;
     AppStorage.saveSection('perbaikan', { records: perbaikanStore.records })
       .catch(err => console.error('Gagal menyimpan catatan perbaikan:', err));
-  }, 250);
+  });
 }
 
 function currentSourceSig() {
@@ -1423,7 +1511,8 @@ function purgeExpiredPerbaikan(save = true) {
   const day = 24 * 60 * 60 * 1000;
   let removed = 0;
   Object.values(perbaikanStore.records).forEach(r => {
-    const expired = r.passion
+    // Tanpa satu huruf pun berarti bukan nama: catatan keliru dari versi yang salah membaca kolom Excel
+    const expired = !/\p{L}/u.test(r.nama || '') ? true : r.passion
       ? now - (r.passionAt || r.updatedAt || r.createdAt) > PERBAIKAN_KEEP_PASSION_DAYS * day
       : now - (r.createdAt || now) > PERBAIKAN_KEEP_OPEN_DAYS * day;
     if (expired) {
@@ -1754,25 +1843,23 @@ function printPerbaikanList() {
   setTimeout(() => { if (document.body.classList.contains('printing-perbaikan')) cleanup(); }, 60000);
 }
 
+// Tombol Hapus di Keamanan data: tekan pertama meminta konfirmasi, tekan kedua menghapus
+function tandaiTombolHapus(id, yakin) {
+  const btn = document.getElementById(id);
+  btn.querySelector('span').textContent = yakin ? 'Yakin? Hapus' : 'Hapus';
+  btn.classList.toggle('yakin', yakin);
+}
+
 function resetWipePerbaikanButton() {
   wipePerbaikanPending = false;
   if (wipePerbaikanTimer) clearTimeout(wipePerbaikanTimer);
-  const btn = document.getElementById('btn-wipe-perbaikan');
-  if (!btn) return;
-  btn.querySelector('span').textContent = 'Hapus semua catatan perbaikan';
-  btn.classList.remove('bg-rose-600', 'text-white', 'hover:bg-rose-700');
-  btn.classList.add('bg-rose-50', 'text-rose-700', 'hover:bg-rose-100');
+  tandaiTombolHapus('btn-wipe-perbaikan', false);
 }
 
 function wipePerbaikanConfirm() {
-  const btn = document.getElementById('btn-wipe-perbaikan');
   if (!wipePerbaikanPending) {
     wipePerbaikanPending = true;
-    if (btn) {
-      btn.querySelector('span').textContent = 'Klik lagi untuk menghapus';
-      btn.classList.remove('bg-rose-50', 'text-rose-700', 'hover:bg-rose-100');
-      btn.classList.add('bg-rose-600', 'text-white', 'hover:bg-rose-700');
-    }
+    tandaiTombolHapus('btn-wipe-perbaikan', true);
     if (wipePerbaikanTimer) clearTimeout(wipePerbaikanTimer);
     wipePerbaikanTimer = setTimeout(resetWipePerbaikanButton, 3500);
     return;
@@ -1892,8 +1979,9 @@ function openFeedbackForm() {
 
 // ==================== KEAMANAN DATA DI PERANGKAT ====================
 // Pengaturan disimpan di IndexedDB (bagian 'security'), terpisah dari data nasabah.
-const SECURITY_DEFAULTS = { autoDeleteDays: 30, remindClear: true, lastActiveAt: 0 };
+const SECURITY_DEFAULTS = { autoDeleteDays: 30, cutOffDeleteDays: 7, remindClear: true, lastActiveAt: 0 };
 const AUTO_DELETE_CHOICES = [0, 7, 15, 30];
+const CUTOFF_DELETE_CHOICES = [0, 1, 3, 7];
 let securitySettings = { ...SECURITY_DEFAULTS };
 let wipeConfirmPending = false;
 let wipeConfirmTimer = null;
@@ -1915,7 +2003,8 @@ function isAutoDeleteDue(lastActive) {
 }
 
 function savedSectionsHaveCustomerData(dataset, converter, main) {
-  const hasDataset = !!(dataset && dataset.hasDataset && dataset.rawRowsJson && dataset.rawRowsJson !== '[]');
+  const hasDataset = !!(dataset && ((dataset.rawRowsJson && dataset.rawRowsJson !== '[]') ||
+    (dataset.goneRowsJson && dataset.goneRowsJson !== '[]')));
   const hasConverter = !!(converter && ((converter.rowsJson && converter.rowsJson !== '[]') ||
     (converter.importedRowsJson && converter.importedRowsJson !== '[]')));
   const hasSent = !!(main && main.sentStatusMap && Object.keys(main.sentStatusMap).length);
@@ -1932,6 +2021,7 @@ function currentCustomerDataCounts() {
   return {
     page1: state.converter.rows.length,
     page2: realGroups.length,
+    gone: state.goneRows.length,
     demo: state.groupedItems.length - realGroups.length
   };
 }
@@ -1939,27 +2029,32 @@ function currentCustomerDataCounts() {
 function renderSecuritySummary() {
   const el = document.getElementById('sec-data-summary');
   if (!el) return;
+  // Tombol Hapus hanya tampil bila memang ada yang bisa dihapus
+  const isi = (id, btn, teks) => {
+    document.getElementById(id).textContent = teks || 'Kosong';
+    document.getElementById(btn).classList.toggle('hidden', !teks);
+  };
   const c = currentCustomerDataCounts();
   const parts = [];
-  if (c.page2) parts.push(`${c.page2} nasabah di Kirim pesan`);
+  if (c.page2) parts.push(`${c.page2} nasabah`);
   if (c.page1) parts.push(`${c.page1} surat di Data laporan`);
-  if (c.demo && !c.page2) parts.push(`${c.demo} nasabah contoh (simulasi)`);
-  let txt = parts.length ? `${parts.join(' · ')}.` : 'Tidak ada data nasabah tersimpan.';
-  if (securitySettings.lastActiveAt) {
-    const d = new Date(securitySettings.lastActiveAt);
-    txt += ` Terakhir dibuka ${formatDateID(d)} pukul ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}.`;
-  }
-  el.textContent = txt;
-  const rw = document.getElementById('sec-riwayat-summary');
-  if (rw) {
-    const n = Object.keys(riwayatStore.records).length;
-    rw.textContent = n ? `${n} No. Surat tercatat.` : 'Belum ada riwayat.';
-  }
-  const pd = document.getElementById('sec-perbaikan-summary');
-  if (pd) {
-    const c = perbaikanCounts();
-    pd.textContent = c.total ? `${c.total} catatan (${c.open} perlu diperbaiki).` : 'Belum ada catatan.';
-  }
+  if (c.gone) parts.push(`${c.gone} tidak ada lagi di laporan`);
+  if (c.demo && !c.page2) parts.push(`${c.demo} nasabah contoh`);
+  isi('sec-data-summary', 'btn-wipe-customer-data', parts.join(', '));
+
+  const lewat = countLewatCutOff();
+  isi('sec-lewat-summary', 'btn-wipe-lewat', lewat ? `${lewat} surat` : '');
+  document.getElementById('sec-baris-lewat').classList.toggle('hidden', !lewat);
+
+  const pd = perbaikanCounts();
+  isi('sec-perbaikan-summary', 'btn-wipe-perbaikan', pd.total ? `${pd.total} catatan${pd.open ? `, ${pd.open} perlu diperbaiki` : ''}` : '');
+
+  const nowa = Object.keys(state.noWaMap).length;
+  isi('sec-nowa-summary', 'btn-wipe-nowa', nowa ? `${nowa} nomor` : '');
+  document.getElementById('sec-baris-nowa').classList.toggle('hidden', !nowa);
+
+  const n = Object.keys(riwayatStore.records).length;
+  isi('sec-riwayat-summary', 'btn-wipe-riwayat', n ? `${n} surat` : '');
 }
 
 function openSecurityModal() {
@@ -1968,9 +2063,14 @@ function openSecurityModal() {
   const days = Number(securitySettings.autoDeleteDays);
   if (sel) sel.value = String(AUTO_DELETE_CHOICES.includes(days) ? days : SECURITY_DEFAULTS.autoDeleteDays);
   if (chk) chk.checked = !!securitySettings.remindClear;
+  const selCut = document.getElementById('sec-cutoff-delete');
+  const cutDays = Number(securitySettings.cutOffDeleteDays);
+  if (selCut) selCut.value = String(CUTOFF_DELETE_CHOICES.includes(cutDays) ? cutDays : SECURITY_DEFAULTS.cutOffDeleteDays);
+  resetWipeLewatButton();
   resetWipeConfirmButton();
   resetWipePerbaikanButton();
   resetWipeRiwayatButton();
+  resetWipeNoWaButton();
   renderSecuritySummary();
   document.getElementById('security-modal')?.classList.remove('hidden');
 }
@@ -1984,8 +2084,15 @@ function updateSecuritySetting(changed) {
   const days = Number(document.getElementById('sec-auto-delete')?.value);
   securitySettings.autoDeleteDays = AUTO_DELETE_CHOICES.includes(days) ? days : SECURITY_DEFAULTS.autoDeleteDays;
   securitySettings.remindClear = !!document.getElementById('sec-remind-clear')?.checked;
+  const cutDays = Number(document.getElementById('sec-cutoff-delete')?.value);
+  securitySettings.cutOffDeleteDays = CUTOFF_DELETE_CHOICES.includes(cutDays) ? cutDays : SECURITY_DEFAULTS.cutOffDeleteDays;
   saveSecuritySettings();
-  if (changed === 'remind') {
+  if (changed === 'cutoff') {
+    hapusLewatDitunda = true;
+    showToast(cutDays
+      ? `Nasabah dihapus otomatis ${cutDays} hari setelah cut off-nya. Berlaku saat aplikasi dibuka berikutnya.`
+      : 'Nasabah yang lewat cut off tidak dihapus otomatis.', 'info');
+  } else if (changed === 'remind') {
     showToast(securitySettings.remindClear
       ? 'Pengingat kosongkan data diaktifkan.'
       : 'Pengingat kosongkan data dinonaktifkan.', 'info');
@@ -2019,22 +2126,13 @@ function wipeCustomerData() {
 function resetWipeConfirmButton() {
   wipeConfirmPending = false;
   if (wipeConfirmTimer) clearTimeout(wipeConfirmTimer);
-  const btn = document.getElementById('btn-wipe-customer-data');
-  if (!btn) return;
-  btn.querySelector('span').textContent = 'Hapus data nasabah sekarang';
-  btn.classList.remove('bg-rose-600', 'text-white', 'hover:bg-rose-700');
-  btn.classList.add('bg-rose-50', 'text-rose-700', 'hover:bg-rose-100');
+  tandaiTombolHapus('btn-wipe-customer-data', false);
 }
 
 function wipeCustomerDataConfirm() {
-  const btn = document.getElementById('btn-wipe-customer-data');
   if (!wipeConfirmPending) {
     wipeConfirmPending = true;
-    if (btn) {
-      btn.querySelector('span').textContent = 'Klik lagi untuk menghapus';
-      btn.classList.remove('bg-rose-50', 'text-rose-700', 'hover:bg-rose-100');
-      btn.classList.add('bg-rose-600', 'text-white', 'hover:bg-rose-700');
-    }
+    tandaiTombolHapus('btn-wipe-customer-data', true);
     if (wipeConfirmTimer) clearTimeout(wipeConfirmTimer);
     wipeConfirmTimer = setTimeout(resetWipeConfirmButton, 3500);
     return;
@@ -2043,6 +2141,107 @@ function wipeCustomerDataConfirm() {
   wipeCustomerData();
   renderSecuritySummary();
   showToast('Data nasabah di perangkat ini telah dihapus.');
+}
+
+// ---- Hapus nasabah yang sudah lewat cut off ----
+// Hanya surat yang cut off-nya sudah lewat; nasabah lain tetap ada. Surat yang sudah lewat cut off tidak muncul lagi
+// di laporan Passion, jadi tidak bisa dimuat ulang. Karena itu mengubah pilihan tidak langsung menghapus:
+// hapus otomatis baru berjalan saat aplikasi dibuka berikutnya, setelah jadwal terbaru (info.json) terbaca.
+let hapusLewatDitunda = false;
+let wipeLewatPending = false;
+let wipeLewatTimer = null;
+
+// Berapa hari cut off surat ini sudah lewat; 0 bila belum lewat atau tidak diketahui
+function hariLewatCutOff(noSbg, nama, tglKredit, tglJatuhTempo) {
+  if (String(nama || '').toUpperCase().startsWith('NASABAH SIMULASI')) return 0;
+  const { productKey } = parseCreditNumberInfo(noSbg);
+  if (!NAMA_PASSION[productKey]) return 0; // produk lain belum tentu memakai cut off tanggal 3 dan 18
+  let cutOff = getCutOffDate(tglKredit, productKey, tglJatuhTempo);
+  if (!cutOff) return 0;
+  // Jadwal khusus yang diisi petugas: ikuti tanggal yang lebih akhir
+  const manual = readManualCutOff();
+  const jt = parseFlexibleDate(tglJatuhTempo);
+  if (manual.date && manual.until && !manual.terbalik && jt && dayDiff(jt, manual.until) <= 0 && dayDiff(manual.date, cutOff) > 0) cutOff = manual.date;
+  return Math.max(0, dayDiff(todayMidnightDate(), cutOff));
+}
+
+const hariLewatBaris = (r) => hariLewatCutOff(r[1], r[4], r[7], r[8]);
+const hariLewatLaporan = (r) => hariLewatCutOff(r.noSbg, r.nama, r.tglKredit, r.tglJatuhTempo);
+
+function countLewatCutOff() {
+  const surat = new Set();
+  [...state.rawRows, ...state.goneRows].forEach(r => { if (hariLewatBaris(r) > 0) surat.add(String(r[1])); });
+  state.converter.rows.forEach(r => { if (hariLewatLaporan(r) > 0) surat.add(String(r.noSbg)); });
+  return surat.size;
+}
+
+// Hapus surat yang cut off-nya sudah lewat sekurangnya `hari` hari. Mengembalikan jumlah surat yang dihapus.
+function hapusLewatCutOff(hari) {
+  const surat = new Set();
+  const sisa = (rows, lewat, no) => rows.filter(r => {
+    if (lewat(r) < hari) return true;
+    surat.add(String(no(r)));
+    return false;
+  });
+  const keyLama = state.groupedItems.map(g => g.key);
+  const laporan = sisa(state.converter.rows, hariLewatLaporan, r => r.noSbg);
+  const adaLaporan = laporan.length !== state.converter.rows.length;
+  state.rawRows = sisa(state.rawRows, hariLewatBaris, r => r[1]);
+  state.goneRows = sisa(state.goneRows, hariLewatBaris, r => r[1]);
+  if (!surat.size) return 0;
+
+  if (!state.rawRows.length && !state.goneRows.length && !laporan.length) {
+    wipeCustomerData();
+    return surat.size;
+  }
+  if (adaLaporan) {
+    state.converter.rows = laporan;
+    renderConverterTable();
+  }
+  if (!state.rawRows.length) {
+    state.sourceLabel = '';
+    if (!state.goneRows.length) state.reportMeta = emptyReportMeta();
+  }
+  const terpakai = new Set([...state.rawRows, ...state.goneRows].map(rowKeyOf));
+  Object.keys(state.reportMeta.loaded).forEach(k => { if (!terpakai.has(k)) delete state.reportMeta.loaded[k]; });
+  recomputeAndRender();
+  // Tanda kirim, pilihan nomor, dan batas akhir milik nasabah yang sudah dihapus ikut dibuang
+  const keyBaru = new Set(state.groupedItems.map(g => g.key));
+  keyLama.filter(k => !keyBaru.has(k)).forEach(k => {
+    delete state.sentStatusMap[k];
+    delete state.phoneChoiceMap[k];
+    delete state.batasOverrideMap[k];
+  });
+  scheduleSaveWorkspace(['main', 'dataset', 'converter']);
+  return surat.size;
+}
+
+// Dipanggil setelah jadwal terbaru terbaca (fetchAppInfo), supaya pengunduran dari pusat ikut diperhitungkan
+function hapusLewatOtomatis() {
+  const hari = Number(securitySettings.cutOffDeleteDays) || 0;
+  if (hari <= 0 || hapusLewatDitunda || tourState.active || !appBootstrapped || !navigator.onLine) return;
+  const n = hapusLewatCutOff(hari);
+  if (n) showToast(`${n} surat yang sudah lewat cut off dihapus otomatis.`, 'info');
+}
+
+function resetWipeLewatButton() {
+  wipeLewatPending = false;
+  if (wipeLewatTimer) clearTimeout(wipeLewatTimer);
+  tandaiTombolHapus('btn-wipe-lewat', false);
+}
+
+function wipeLewatConfirm() {
+  if (!wipeLewatPending) {
+    wipeLewatPending = true;
+    tandaiTombolHapus('btn-wipe-lewat', true);
+    if (wipeLewatTimer) clearTimeout(wipeLewatTimer);
+    wipeLewatTimer = setTimeout(resetWipeLewatButton, 3500);
+    return;
+  }
+  resetWipeLewatButton();
+  const n = hapusLewatCutOff(1);
+  renderSecuritySummary();
+  showToast(`${n} surat yang sudah lewat cut off dihapus.`);
 }
 
 // ---- Pengingat setelah semua pesan terkirim ----
@@ -2095,9 +2294,11 @@ function exportAndClearCustomerData() {
 }
 
 // Bila aplikasi dibiarkan terbuka berhari-hari lalu dibuka lagi, terapkan hapus otomatis juga
-document.addEventListener('visibilitychange', () => {
+document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !appBootstrapped) return;
-  if (isAutoDeleteDue(securitySettings.lastActiveAt) && currentCustomerDataCounts().page1 + currentCustomerDataCounts().page2 > 0) {
+  await syncFromOtherTabs(); // aplikasi mungkin baru saja dipakai di tab lain
+  const c = currentCustomerDataCounts();
+  if (isAutoDeleteDue(securitySettings.lastActiveAt) && c.page1 + c.page2 + c.gone > 0) {
     const days = securitySettings.autoDeleteDays;
     wipeCustomerData();
     showToast(`Data nasabah lama dihapus otomatis karena aplikasi tidak dibuka lebih dari ${days} hari.`, 'info');
@@ -2164,11 +2365,12 @@ Terima kasih.
 _Abaikan jika sudah melakukan pembayaran_`;
 
 const riwayatStore = { records: {} };   // No. Surat -> { jt, p1, p2, co }
-let riwayatSaveTimer = null;
+let riwayatSaveQueued = false;
 let wipeRiwayatPending = false;
 let wipeRiwayatTimer = null;
 let reminderFilter = 'all';             // all | cutoff | first | done | gone
 let reminderDayKey = '';
+let usedSapaan = '';                    // sapaan yang sedang tertulis di semua pesan
 
 function isoDay(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -2231,12 +2433,13 @@ function cutOffRemindStart(cutOff) {
 }
 
 function saveRiwayat() {
-  if (riwayatSaveTimer) clearTimeout(riwayatSaveTimer);
-  riwayatSaveTimer = setTimeout(() => {
-    riwayatSaveTimer = null;
+  if (riwayatSaveQueued) return;
+  riwayatSaveQueued = true;
+  queueMicrotask(() => {
+    riwayatSaveQueued = false;
     AppStorage.saveSection('riwayat', { records: riwayatStore.records })
       .catch(err => console.error('Gagal menyimpan riwayat kirim:', err));
-  }, 150);
+  });
 }
 
 function purgeExpiredRiwayat() {
@@ -2359,7 +2562,7 @@ function adoptLegacyMarks() {
 // Pembayaran online ditutup H-3, tetapi outlet masih menerima pembayaran sampai hari cut off.
 function buildInfoBayar(grp) {
   const outlet = 'outlet Pegadaian Konvensional mana pun';
-  const batas = grp.productKey === 'emas' ? null : parseFlexibleDate(grp.batasAkhir);
+  const batas = parseFlexibleDate(grp.batasAkhir);
   if (!batas) return `Bisa dilakukan di ${outlet}.`;
   if (dayDiff(todayMidnightDate(), batas) > 0) return `Silakan datang ke ${outlet}, karena pembayaran online sudah ditutup.`;
   return `Pembayaran online masih bisa sampai *${formatDateHariID(batas)}*. Setelah itu, silakan datang ke ${outlet}.`;
@@ -2737,22 +2940,13 @@ function renderCutoffRuleNote() {
 function resetWipeRiwayatButton() {
   wipeRiwayatPending = false;
   if (wipeRiwayatTimer) clearTimeout(wipeRiwayatTimer);
-  const btn = document.getElementById('btn-wipe-riwayat');
-  if (!btn) return;
-  btn.querySelector('span').textContent = 'Hapus riwayat kirim';
-  btn.classList.remove('bg-rose-600', 'text-white', 'hover:bg-rose-700');
-  btn.classList.add('bg-rose-50', 'text-rose-700', 'hover:bg-rose-100');
+  tandaiTombolHapus('btn-wipe-riwayat', false);
 }
 
 function wipeRiwayatConfirm() {
-  const btn = document.getElementById('btn-wipe-riwayat');
   if (!wipeRiwayatPending) {
     wipeRiwayatPending = true;
-    if (btn) {
-      btn.querySelector('span').textContent = 'Klik lagi untuk menghapus';
-      btn.classList.remove('bg-rose-50', 'text-rose-700', 'hover:bg-rose-100');
-      btn.classList.add('bg-rose-600', 'text-white', 'hover:bg-rose-700');
-    }
+    tandaiTombolHapus('btn-wipe-riwayat', true);
     wipeRiwayatTimer = setTimeout(resetWipeRiwayatButton, 3500);
     return;
   }
@@ -2766,13 +2960,46 @@ function wipeRiwayatConfirm() {
   showToast('Riwayat kirim dihapus. Semua nasabah dianggap belum pernah dikirimi pengingat.');
 }
 
+// ---- Hapus tanda "Tidak ada WA" (Keamanan Data) ----
+let wipeNoWaPending = false;
+let wipeNoWaTimer = null;
+
+function resetWipeNoWaButton() {
+  wipeNoWaPending = false;
+  if (wipeNoWaTimer) clearTimeout(wipeNoWaTimer);
+  tandaiTombolHapus('btn-wipe-nowa', false);
+}
+
+function wipeNoWaConfirm() {
+  if (!wipeNoWaPending) {
+    wipeNoWaPending = true;
+    tandaiTombolHapus('btn-wipe-nowa', true);
+    wipeNoWaTimer = setTimeout(resetWipeNoWaButton, 3500);
+    return;
+  }
+  resetWipeNoWaButton();
+  state.noWaMap = {};
+  recomputeAndRender();
+  scheduleSaveWorkspace(['nowa']);
+  renderSecuritySummary();
+  showToast('Tanda "Tidak ada WA" dihapus dari semua nomor.');
+}
+
 // Aplikasi dibiarkan terbuka melewati tengah malam: hitung ulang tahap pengingat
 function refreshReminderDay() {
   const k = isoDay(new Date());
-  if (!appBootstrapped || !reminderDayKey || reminderDayKey === k) return;
+  if (!appBootstrapped || !reminderDayKey) return;
+  if (reminderDayKey === k) {
+    // Sapaan pagi/siang/sore mengikuti jam, kecuali petugas sedang mengubah batas bayar di pratinjau
+    if (getAutoSapaan() !== usedSapaan && document.activeElement?.id !== 'preview-batas') recomputeAndRender();
+    return;
+  }
   purgeExpiredRiwayat();
   recomputeAndRender();
   renderReportDateWarning();
+  hapusLewatDitunda = false;
+  infoFetchedAt = 0;
+  fetchAppInfo();
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refreshReminderDay();
@@ -2826,6 +3053,7 @@ async function fetchAppInfo() {
     appInfo = next;
     writeLocal(INFO_KEY, next);
     if (jadwalBerubah && appBootstrapped) recomputeAndRender();
+    if (!resp.headers.get('X-Salinan')) hapusLewatOtomatis(); // hanya bila jadwalnya benar-benar terbaru
     renderNotif();
   } catch (e) { /* offline: pakai info terakhir yang tersimpan */ }
 }
@@ -3362,6 +3590,7 @@ function pacingSkipPause() {
   const key = pacingPendingKey;
   closePacingPauseModal();
   endPacingPauseNow();
+  refreshReminderDay();
   const grp = key ? state.groupedItems.find(g => g.key === key) : null;
   if (grp && grp.isValidMobile && grp.waUrl) {
     openLinkInNewTab(grp.waUrl);
@@ -3473,10 +3702,129 @@ window.addEventListener('DOMContentLoaded', () => {
   initializeWorkspaceFromStorage();
 });
 
+function restoreMainSection(main) {
+  if (main.cabang) document.getElementById('input-cabang').value = main.cabang;
+  if (main.activePreset && PRESET_CONFIGS[main.activePreset]) {
+    state.activePreset = main.activePreset;
+  }
+  updatePresetUI(state.activePreset);
+  document.getElementById('template-editor').value = upgradeDefaultTemplate(main.template) || PRESET_CONFIGS[state.activePreset].template;
+  if (main.templateCutoff) document.getElementById('template-editor-cutoff').value = main.templateCutoff;
+  // Pilihan lama khusus Tabungan Emas tidak dipulihkan, karena tanggalnya kini dihitung otomatis
+  if (main.cutoffProduk === 'semua') {
+    document.getElementById('setting-cutoff-date').value = main.cutoffDate || '';
+    document.getElementById('setting-cutoff-jt').value = main.cutoffJt || '';
+  }
+  document.getElementById('setting-cutoff-semua').checked = main.cutoffProduk === 'semua';
+
+  if (main.sapaanMode) document.getElementById('setting-sapaan').value = main.sapaanMode;
+  if (main.batasMode) {
+    document.getElementById('setting-batas-mode').value = main.batasMode;
+    handleBatasModeChange(true);
+  }
+  if (main.batasDays !== undefined) document.getElementById('setting-batas-days').value = main.batasDays;
+  if (main.batasDate) document.getElementById('setting-batas-date').value = main.batasDate;
+  if (main.mergeCredits !== undefined) document.getElementById('setting-merge-credits').checked = main.mergeCredits;
+  if (main.sortMode && document.getElementById('sort-jatuh-tempo')) {
+    // 'default' dari versi lama kini berarti dikelompokkan dari jatuh tempo paling awal
+    document.getElementById('sort-jatuh-tempo').value = main.sortMode === 'default' ? 'jt_asc' : main.sortMode;
+  }
+  if (main.produkFilter && document.getElementById('filter-produk')) {
+    document.getElementById('filter-produk').value = main.produkFilter;
+  }
+
+  state.sentStatusMap = main.sentStatusMap || {};
+  state.phoneChoiceMap = main.phoneChoiceMap || {};
+  state.batasOverrideMap = main.batasOverrideMap || {};
+  state.selectedGroupKey = main.selectedGroupKey || null;
+  state.sourceLabel = main.sourceLabel || '';
+  state.detectedPreset = main.detectedPreset || null;
+}
+
+function restoreConverterSection(converter) {
+  state.converter.targetType = converter.targetType || 'kca';
+  state.converter.fileNames = converter.fileNames || [];
+  state.converter.scopes = converter.scopesJson ? JSON.parse(converter.scopesJson) : [];
+  state.converter.rows = converter.rowsJson ? JSON.parse(converter.rowsJson) : [];
+  state.importedSheetHeaders = converter.importedHeadersJson ? JSON.parse(converter.importedHeadersJson) : [];
+  state.importedSheetRows = converter.importedRowsJson ? JSON.parse(converter.importedRowsJson) : [];
+
+  if (converter.activeSourceSubTab) {
+    switchSourceInputTab(converter.activeSourceSubTab, true);
+  }
+
+  state.importMapping = converter.importMappingJson ? JSON.parse(converter.importMappingJson) : detectColumnMapping(state.importedSheetHeaders);
+  if (state.importedSheetHeaders.length > 0) {
+    populateColumnMapperDropdowns();
+  }
+
+  selectConverterTarget(state.converter.targetType, true);
+}
+
+// Mengembalikan true bila ada daftar yang dipulihkan. Daftar "Tidak ada lagi di laporan" ikut dipulihkan walau
+// daftar utamanya kosong, supaya tidak tertinggal di perangkat tanpa terlihat.
+function restoreDatasetSection(dataset, main) {
+  const read = (key, empty) => (dataset && dataset[key] ? JSON.parse(dataset[key]) : empty);
+  const headers = read('rawHeadersJson', []);
+  const rows = read('rawRowsJson', []);
+  const gone = read('goneRowsJson', []);
+  if (!rows.length && !gone.length) return false;
+  state.rawHeaders = headers;
+  state.rawRows = rows;
+  state.goneRows = gone;
+  state.reportMeta = { ...emptyReportMeta(), ...read('reportMetaJson', {}) };
+  const standard = headers.length === 18 && headers[14] === 'Batas Akhir';
+  if (!dataset.reportMetaJson && dataset.updatedAt && headers.length === 18) {
+    // Data dari versi sebelumnya: anggap dimuat pada hari terakhir disimpan
+    const id = `${isoDay(new Date(dataset.updatedAt))}#0`;
+    rows.forEach(r => { state.reportMeta.loaded[rowKeyOf(r)] = id; });
+  }
+  // Susunan standar selalu dibaca dari judul kolomnya, sekaligus memulihkan daftar yang kolomnya pernah tertukar
+  if (!standard && main && main.mapping && main.mapping.nama >= 0) state.mapping = main.mapping;
+  else autoDetectColumnMapping(headers);
+  return true;
+}
+
+// Dipanggil saat tab lain menyimpan. Bagian yang sedang diketik di tab ini tidak ditimpa.
+function applySavedSections(saved) {
+  const use = (key) => saved[key] && !pendingSections.has(key);
+  if (use('nowa')) state.noWaMap = saved.nowa.map || {};
+  if (use('perbaikan')) perbaikanStore.records = saved.perbaikan.records || {};
+  if (use('riwayat')) riwayatStore.records = saved.riwayat.records || {};
+  if (use('security')) securitySettings = { ...SECURITY_DEFAULTS, ...saved.security };
+  if (use('main')) {
+    // Nasabah yang sedang dibuka, urutan, dan saringan adalah tampilan tab ini sendiri
+    const view = ['sort-jatuh-tempo', 'filter-produk'].map(id => document.getElementById(id)).map(el => [el, el.value]);
+    const selected = state.selectedGroupKey;
+    restoreMainSection(saved.main);
+    view.forEach(([el, value]) => { el.value = value; });
+    state.selectedGroupKey = selected;
+  }
+  if (use('converter')) restoreConverterSection(saved.converter);
+  if (use('dataset') && !restoreDatasetSection(saved.dataset, saved.main)) {
+    state.rawHeaders = [];
+    state.rawRows = [];
+    state.goneRows = [];
+    state.reportMeta = emptyReportMeta();
+    hideClearPrompt();
+  }
+  handleBatasModeChange(true);
+  recomputeAndRender();
+  if (use('pacing')) {
+    loadPacing(saved.pacing);
+    initPacing();
+  }
+  if (isPerbaikanPanelOpen() && !perbaikanUi.editingId) renderPerbaikanPanel();
+  renderSecuritySummary();
+}
+
 async function initializeWorkspaceFromStorage() {
   if (appBootstrapped) return;
   try {
-    const saved = await AppStorage.loadAllSections();
+    seenSaveStamp = readSaveStamp();
+    // Gangguan sesaat saat membuka penyimpanan: coba sekali lagi sebelum menampilkan data contoh
+    const saved = await AppStorage.loadAllSections()
+      .catch(() => new Promise(done => setTimeout(done, 400)).then(() => AppStorage.loadAllSections()));
     const main = saved.main || null;
     let dataset = saved.dataset || null;
     let converter = saved.converter || null;
@@ -3489,6 +3837,8 @@ async function initializeWorkspaceFromStorage() {
 
     // 0. Pengaturan keamanan & hapus otomatis data nasabah yang lama tidak dibuka
     securitySettings = { ...SECURITY_DEFAULTS, ...(saved.security || {}) };
+    // Pertama kali memakai versi dengan pilihan ini: beri kesempatan petugas mengubahnya dulu
+    hapusLewatDitunda = !saved.security || saved.security.cutOffDeleteDays === undefined;
     loadPacing(saved.pacing);
     const lastActive = securitySettings.lastActiveAt ||
       Math.max(main?.updatedAt || 0, dataset?.updatedAt || 0, converter?.updatedAt || 0);
@@ -3512,42 +3862,7 @@ async function initializeWorkspaceFromStorage() {
     // 1. Pulihkan pengaturan & template pesan
     document.getElementById('template-editor-cutoff').value = DEFAULT_TEMPLATE_CUTOFF;
     if (main) {
-      if (main.cabang) document.getElementById('input-cabang').value = main.cabang;
-      if (main.activePreset && PRESET_CONFIGS[main.activePreset]) {
-        state.activePreset = main.activePreset;
-      }
-      updatePresetUI(state.activePreset);
-      document.getElementById('template-editor').value = upgradeDefaultTemplate(main.template) || PRESET_CONFIGS[state.activePreset].template;
-      if (main.templateCutoff) document.getElementById('template-editor-cutoff').value = main.templateCutoff;
-      // Pilihan lama khusus Tabungan Emas tidak dipulihkan, karena tanggalnya kini dihitung otomatis
-      if (main.cutoffProduk === 'semua') {
-        document.getElementById('setting-cutoff-date').value = main.cutoffDate || '';
-        document.getElementById('setting-cutoff-jt').value = main.cutoffJt || '';
-      }
-      document.getElementById('setting-cutoff-semua').checked = main.cutoffProduk === 'semua';
-
-      if (main.sapaanMode) document.getElementById('setting-sapaan').value = main.sapaanMode;
-      if (main.batasMode) {
-        document.getElementById('setting-batas-mode').value = main.batasMode;
-        handleBatasModeChange(true);
-      }
-      if (main.batasDays !== undefined) document.getElementById('setting-batas-days').value = main.batasDays;
-      if (main.batasDate) document.getElementById('setting-batas-date').value = main.batasDate;
-      if (main.mergeCredits !== undefined) document.getElementById('setting-merge-credits').checked = main.mergeCredits;
-      if (main.sortMode && document.getElementById('sort-jatuh-tempo')) {
-        // 'default' dari versi lama kini berarti dikelompokkan dari jatuh tempo paling awal
-        document.getElementById('sort-jatuh-tempo').value = main.sortMode === 'default' ? 'jt_asc' : main.sortMode;
-      }
-      if (main.produkFilter && document.getElementById('filter-produk')) {
-        document.getElementById('filter-produk').value = main.produkFilter;
-      }
-
-      state.sentStatusMap = main.sentStatusMap || {};
-      state.phoneChoiceMap = main.phoneChoiceMap || {};
-      state.batasOverrideMap = main.batasOverrideMap || {};
-      state.selectedGroupKey = main.selectedGroupKey || null;
-      state.sourceLabel = main.sourceLabel || '';
-      state.detectedPreset = main.detectedPreset || null;
+      restoreMainSection(main);
     } else {
       updatePresetUI('kca');
       document.getElementById('template-editor').value = PRESET_CONFIGS.kca.template;
@@ -3555,51 +3870,14 @@ async function initializeWorkspaceFromStorage() {
 
     // 2. Pulihkan pratinjau Sumber Data Nasabah (Halaman 1) jika masih ada yang belum dipindahkan
     if (converter) {
-      state.converter.targetType = converter.targetType || 'kca';
-      state.converter.fileNames = converter.fileNames || [];
-      state.converter.scopes = converter.scopesJson ? JSON.parse(converter.scopesJson) : [];
-      state.converter.rows = converter.rowsJson ? JSON.parse(converter.rowsJson) : [];
-      state.importedSheetHeaders = converter.importedHeadersJson ? JSON.parse(converter.importedHeadersJson) : [];
-      state.importedSheetRows = converter.importedRowsJson ? JSON.parse(converter.importedRowsJson) : [];
-
-      if (converter.activeSourceSubTab) {
-        switchSourceInputTab(converter.activeSourceSubTab, true);
-      }
-
-      if (state.importedSheetHeaders.length > 0) {
-        populateColumnMapperDropdowns();
-      }
-
-      selectConverterTarget(state.converter.targetType, true);
+      restoreConverterSection(converter);
     } else {
       renderConverterTable();
     }
 
     // 3. Pulihkan daftar aktif Generator & Pengirim WA (Halaman 2) jika ada
-    let restoredDataset = false;
-    if (dataset && dataset.hasDataset && dataset.rawRowsJson) {
-      const headers = JSON.parse(dataset.rawHeadersJson || '[]');
-      const rows = JSON.parse(dataset.rawRowsJson || '[]');
-      if (rows.length > 0) {
-        state.rawHeaders = headers;
-        state.rawRows = rows;
-        state.goneRows = dataset.goneRowsJson ? JSON.parse(dataset.goneRowsJson) : [];
-        state.reportMeta = { ...emptyReportMeta(), ...(dataset.reportMetaJson ? JSON.parse(dataset.reportMetaJson) : {}) };
-        if (!dataset.reportMetaJson && dataset.updatedAt && headers.length === 18) {
-          // Data dari versi sebelumnya: anggap dimuat pada hari terakhir disimpan
-          const id = `${isoDay(new Date(dataset.updatedAt))}#0`;
-          rows.forEach(r => { state.reportMeta.loaded[rowKeyOf(r)] = id; });
-        }
-
-        if (main && main.mapping && main.mapping.nama >= 0) {
-          state.mapping = main.mapping;
-        } else {
-          autoDetectColumnMapping(headers);
-        }
-        recomputeAndRender();
-        restoredDataset = true;
-      }
-    }
+    const restoredDataset = restoreDatasetSection(dataset, main);
+    if (restoredDataset) recomputeAndRender();
 
     // Sinkronkan tampilan pengaturan Batas Akhir Halaman 2 (sembunyikan input hari pada mode otomatis)
     handleBatasModeChange(true);
@@ -3629,6 +3907,7 @@ async function initializeWorkspaceFromStorage() {
     }
     touchLastActive();
     initPacing();
+    syncFromOtherTabs();
 
     if (main && main.updatedAt) {
       const d = new Date(main.updatedAt);
@@ -3710,6 +3989,7 @@ function endTour(loadDemo = false) {
   tourState.active = false;
   document.getElementById('tour-root').classList.add('tour-hidden');
   setTourSample(false);
+  syncFromOtherTabs();
   toggleTemplatePanel(false);
   closePreviewSheet();
   document.removeEventListener('keydown', handleTourKey);
@@ -3996,9 +4276,7 @@ function handleBatasModeChange(skipSave = false) {
     daysInput.classList.add('hidden');
     dateInput.classList.remove('hidden');
     if (!dateInput.value) {
-      const d = new Date();
-      d.setDate(d.getDate() + 3);
-      dateInput.value = d.toISOString().split('T')[0];
+      dateInput.value = isoDay(shiftDate(todayMidnightDate(), 3));
     }
   } else {
     // Mode otomatis: H-3 cut off (tanpa tanggal kredit: KCA +3, Fleksi +15 hari), jadi input hari hanya tampil untuk "Semua +N Hari"
@@ -4062,7 +4340,7 @@ function applyConverterProductDetection(sourceNames = []) {
 // Kolom Batas Akhir ditampilkan jika ada minimal satu baris produk yang punya batas akhir
 function converterHasBatas() {
   const rows = state.converter.rows;
-  if (rows.length === 0) return state.converter.targetType !== 'emas';
+  if (rows.length === 0) return true;
   return rows.some(r => PRESET_CONFIGS[getRowProductKey(r)]?.hasBatasAkhir);
 }
 
@@ -4135,7 +4413,7 @@ function toggleConverterCard(idx) {
 function computeConverterRowBatasAkhir(row) {
   const productCfg = PRESET_CONFIGS[getRowProductKey(row)] || PRESET_CONFIGS.kca;
   if (!productCfg.hasBatasAkhir) return '';
-  // Otomatis: H-3 sebelum cut off. Tanpa tanggal kredit: KCA +3 hari, Fleksi +15 hari, kecuali diubah manual per baris / ada di file.
+  // Otomatis: H-3 sebelum cut off. Tanpa tanggal kredit: KCA dan Tabungan Emas +3 hari, Fleksi +15 hari, kecuali diubah manual per baris / ada di file.
   // Pilihan mode batas akhir (Semua +N hari / Tgl tetap) diatur di Halaman 2.
   const cutOff = getCutOffDate(row.tglKredit, getRowProductKey(row), row.tglJatuhTempo);
   if (cutOff && !row.batasAkhirOverride) return formatDateID(shiftDate(cutOff, -CUTOFF_ONLINE_DAYS));
@@ -4218,7 +4496,7 @@ async function handleConverterPdfUpload(fileList) {
 
 // Kepala laporan Passion mencetak saringan yang dipakai saat mengunduh, misalnya
 // "Tanggal Kredit 01 September 2026 s/d 15-09-2026" atau "Tanggal Jatuh Tempo 16 December 2026 s/d 31-12-2026".
-const BULAN_LAPORAN = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, mei: 4, jun: 5, jul: 6, aug: 7, agu: 7, agt: 7, sep: 8, oct: 9, okt: 9, nov: 10, dec: 11, des: 11 };
+const BULAN_LAPORAN = { jan: 0, feb: 1, peb: 1, mar: 2, apr: 3, may: 4, mei: 4, jun: 5, jul: 6, aug: 7, agu: 7, agt: 7, sep: 8, oct: 9, okt: 9, nov: 10, nop: 10, dec: 11, des: 11 };
 
 function parseReportScope(teks) {
   const TGL = '(\\d{1,2}[-/ ](?:\\d{1,2}|[A-Za-z]+)[-/ ]\\d{4})';
@@ -4466,6 +4744,16 @@ const CONVERTER_COLUMNS = [
   { f: 'sm', h: 'Sewa modal', w: 'w-28 text-right' }
 ];
 
+// Kolom tanggal pertama yang isinya bukan tanggal yang benar, atau null
+function badDateColumn(r) {
+  return CONVERTER_COLUMNS.find(c => (c.f === 'batas' ? isBadDate(r.batasAkhirOverride) : /^tgl/.test(c.f) && isBadDate(r[c.f]))) || null;
+}
+
+function badDateHtml(col, r) {
+  const bad = col.f === 'batas' ? isBadDate(r.batasAkhirOverride) : /^tgl/.test(col.f) && isBadDate(r[col.f]);
+  return bad ? '<span class="block px-2 pb-1 text-xs font-semibold text-[#b3261e]">Tanggal belum benar</span>' : '';
+}
+
 function converterCellHtml(col, r, idx, inputClass) {
   if (col.f === 'produk') return `<span class="px-2">${escapeHtml(productShortLabel(getRowProductKey(r)))}</span>`;
   const isBatas = col.f === 'batas';
@@ -4473,7 +4761,7 @@ function converterCellHtml(col, r, idx, inputClass) {
   const field = isBatas ? 'batasAkhirOverride' : col.f;
   const raw = isBatas ? computeConverterRowBatasAkhir(r) : r[col.f];
   const val = ['uangPinjaman', 'taksiran', 'sm'].includes(col.f) ? formatThousands(raw) : raw;
-  return `<input type="text" value="${escapeHtml(val)}" aria-label="${escapeHtml(col.h)}" data-onchange="updateConvCell(${idx}, '${field}', this.value)" class="${inputClass}" />`;
+  return `<input type="text" value="${escapeHtml(val)}" aria-label="${escapeHtml(col.h)}" data-onchange="updateConvCell(${idx}, '${field}', this.value)" class="${inputClass}" />${badDateHtml(col, r)}`;
 }
 
 function renderConverterTable() {
@@ -4510,14 +4798,15 @@ function renderConverterTable() {
       <button type="button" data-onclick="deleteConverterRow(${idx})" class="kt-link bahaya text-left min-h-[40px]">Hapus baris ini</button></div>`;
     return `<div><button type="button" class="ringkas" data-onclick="toggleConverterCard(${idx})" aria-expanded="${open}">
         <span class="min-w-0"><span class="kt-nama">${escapeHtml(r.nama || 'Nama belum diisi')}</span><span class="kt-ket block">${escapeHtml(productShortLabel(getRowProductKey(r)))}, ${escapeHtml(r.noSbg || 'tanpa No. Surat')}</span>${problem ? `<span class="kt-ket soal block">${escapeHtml(problem)}</span>` : ''}</span>
-        <span class="text-right text-[13.5px] font-semibold whitespace-nowrap">${formatRupiah(r.uangPinjaman)}<span class="kt-ket block font-medium">${escapeHtml(r.tglJatuhTempo)}</span></span>
+        <span class="text-right text-[13.5px] font-semibold whitespace-nowrap">${formatRupiah(r.uangPinjaman)}<span class="kt-ket block font-medium">${badDateColumn(r) ? '<span class="font-semibold text-[#b3261e]">Tanggal belum benar</span>' : escapeHtml(r.tglJatuhTempo)}</span></span>
       </button>${edit}</div>`;
   }).join('');
 }
 
 function updateConvCell(rowIndex, field, value) {
   if (!state.converter.rows[rowIndex]) return;
-  state.converter.rows[rowIndex][field] = value.trim();
+  const date = /^tgl|^batas/.test(field) ? parseFlexibleDate(value) : null;
+  state.converter.rows[rowIndex][field] = date ? formatDateID(date) : value.trim();
   renderConverterTable();
   scheduleSaveWorkspace(['converter']);
 }
@@ -4640,8 +4929,10 @@ function downloadConverterCSV() {
     return;
   }
   const matrix = buildConverterExportMatrix();
+  // Isi yang diawali = + - @ bisa dijalankan Excel sebagai rumus, jadi diberi tanda petik. Angka dan nomor HP tidak diubah.
+  const safe = (v) => (/^[=+\-@\t\r]/.test(v) && !/^[+-]?[\d\s().,\/-]+$/.test(v) ? `'${v}` : v);
   const csvLines = matrix.map(row =>
-    row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')
+    row.map(cell => `"${safe(String(cell ?? '')).replace(/"/g, '""')}"`).join(',')
   );
   const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -4660,6 +4951,24 @@ function transferConverterToSender() {
     } else {
       showToast('Masukkan data nasabah terlebih dahulu (unggah PDF atau Excel/CSV).', 'warning');
     }
+    return;
+  }
+
+  const badRows = state.converter.rows.filter(badDateColumn);
+  if (badRows.length) {
+    // Tanggal yang salah tidak ditebak: petugas membetulkannya dulu
+    const idx = state.converter.rows.indexOf(badRows[0]);
+    const col = badDateColumn(badRows[0]);
+    converterOpenRow = idx;
+    if (!col.main) converterAllCols = true;
+    renderConverterTable();
+    const field = col.f === 'batas' ? 'batasAkhirOverride' : col.f;
+    const input = [...document.querySelectorAll(`[data-onchange^="updateConvCell(${idx}, '${field}'"]`)].find(el => el.offsetParent);
+    if (input) {
+      input.scrollIntoView({ block: 'center' });
+      input.focus({ preventScroll: true });
+    }
+    showToast(`${badRows.length} surat tanggalnya belum benar. Betulkan dulu, contoh: 25-12-2026.`, 'warning');
     return;
   }
 
@@ -4851,22 +5160,8 @@ async function handleUploadedFile(file) {
       return;
     }
 
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-    const matrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
-
-    let headerRowIdx = 0;
-    for (let i = 0; i < Math.min(10, matrix.length); i++) {
-      const joined = matrix[i].map(c => String(c).toLowerCase()).join(' ');
-      if (joined.includes('nama') && (joined.includes('surat') || joined.includes('sbg') || joined.includes('tempo') || joined.includes('telp'))) {
-        headerRowIdx = i;
-        break;
-      }
-    }
-
-    const headers = matrix[headerRowIdx].map((h, i) => String(h || `Kolom ${i + 1}`).trim());
-    const rows = matrix.slice(headerRowIdx + 1).filter(r => r.some(cell => String(cell ?? '').trim() !== ''));
+    const workbook = readWorkbook(await file.arrayBuffer(), name.endsWith('.csv'));
+    const { headers, rows, sheets } = collectSheetRows(workbook);
 
     if (rows.length === 0) {
       showToast('File Excel/CSV kosong atau tidak memiliki baris data.', 'warning');
@@ -4874,13 +5169,77 @@ async function handleUploadedFile(file) {
     }
 
     loadSheetToStagingPreview(headers, rows, file.name);
-    if (state.converter.rows.length) showToast(`${state.converter.rows.length} surat terbaca dari ${file.name}.`);
+    if (state.converter.rows.length) {
+      showToast(`${state.converter.rows.length} surat terbaca dari ${sheets > 1 ? `${sheets} lembar di ` : ''}${file.name}.`);
+    }
   } catch (err) {
     console.error(err);
     showToast(`Gagal memproses file: ${err.message || err}`, 'error');
   } finally {
     document.getElementById('file-input').value = '';
   }
+}
+
+// CSV dibaca apa adanya sebagai teks. Bila ditafsirkan, 05-09-2026 menjadi 9 Mei dan angka nol di depan hilang.
+function readWorkbook(buffer, isCsv) {
+  if (!isCsv) return XLSX.read(buffer, { type: 'array', cellDates: true });
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch (e) {
+    text = new TextDecoder('windows-1252').decode(buffer);
+  }
+  const workbook = XLSX.read(text, { type: 'string', raw: true });
+  // Lepas tanda petik pengaman yang dipasang saat aplikasi ini membuat CSV
+  Object.values(workbook.Sheets[workbook.SheetNames[0]]).forEach(c => {
+    if (c && typeof c.v === 'string') c.v = c.v.replace(/^'(?=[=+\-@\t\r])/, '');
+  });
+  return workbook;
+}
+
+// Menggabungkan semua lembar yang berisi daftar nasabah, misalnya template 3 produk (KCA, Fleksi, Tabungan Emas).
+// Urutan kolom tiap lembar boleh berbeda; kolom dicocokkan lewat judulnya.
+function collectSheetRows(workbook) {
+  const info = (workbook.Workbook && workbook.Workbook.Sheets) || [];
+  const all = workbook.SheetNames.map((name, i) => {
+    const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '' });
+    const found = matrix.slice(0, 10).findIndex(row => {
+      const joined = row.map(c => String(c).toLowerCase()).join(' ');
+      return joined.includes('nama') && (joined.includes('surat') || joined.includes('sbg') || joined.includes('tempo') || joined.includes('telp'));
+    });
+    const head = Math.max(0, found);
+    return {
+      known: found >= 0 && !(info[i] && info[i].Hidden),
+      headers: (matrix[head] || []).map((h, c) => String(h || `Kolom ${c + 1}`).trim()),
+      rows: matrix.slice(head + 1).filter(row => row.some(cell => String(cell ?? '').trim() !== ''))
+    };
+  });
+  const used = all.filter(x => x.known && x.rows.length);
+  if (used.length < 2) {
+    const one = used[0] || all[0] || { headers: [], rows: [] };
+    return { headers: one.headers, rows: one.rows, sheets: 1 };
+  }
+
+  const norm = (h) => h.toLowerCase().replace(/\s+/g, ' ');
+  const headers = [];
+  used.forEach(x => x.headers.forEach(h => { if (!headers.some(y => norm(y) === norm(h))) headers.push(h); }));
+  const m = detectColumnMapping(headers);
+  const seen = new Set();
+  const rows = [];
+  used.forEach(x => {
+    const target = x.headers.map(h => headers.findIndex(y => norm(y) === norm(h)));
+    x.rows.forEach(row => {
+      const out = headers.map(() => '');
+      row.forEach((v, c) => { if (target[c] >= 0) out[target[c]] = v; });
+      // Surat yang sama di dua lembar cukup sekali
+      const surat = m.noSbg >= 0 ? String(out[m.noSbg]).trim() : '';
+      const key = `${surat}|${m.jatuhTempo >= 0 ? formatDateID(parseFlexibleDate(out[m.jatuhTempo])) || out[m.jatuhTempo] : ''}`;
+      if (surat && seen.has(key)) return;
+      seen.add(key);
+      rows.push(out);
+    });
+  });
+  return { headers, rows, sheets: used.length };
 }
 
 function mapSheetRowsToConverterRows(headers, rows, m) {
@@ -4931,10 +5290,10 @@ function loadSheetToStagingPreview(headers, rows, sourceLabel) {
   state.importedSheetHeaders = headers;
   state.importedSheetRows = rows;
 
-  autoDetectColumnMapping(headers);
+  state.importMapping = detectColumnMapping(headers);
   populateColumnMapperDropdowns();
 
-  const mappedRows = mapSheetRowsToConverterRows(headers, rows, state.mapping);
+  const mappedRows = mapSheetRowsToConverterRows(headers, rows, state.importMapping);
   state.converter.fileNames = [sourceLabel];
   state.converter.rows = mappedRows;
 
@@ -4947,6 +5306,10 @@ function loadSheetToStagingPreview(headers, rows, sourceLabel) {
 }
 
 function autoDetectColumnMapping(headers) {
+  state.mapping = detectColumnMapping(headers);
+}
+
+function detectColumnMapping(headers) {
   const findIdx = (patterns) => {
     for (const pat of patterns) {
       const idx = headers.findIndex(h => pat.test(h.toLowerCase().trim()));
@@ -4955,7 +5318,7 @@ function autoDetectColumnMapping(headers) {
     return -1;
   };
 
-  state.mapping = {
+  return {
     noSbg: findIdx([/^no\.?\s*surat$/, /^no\.?\s*sbg$/, /surat/, /sbg/]),
     rubrik: findIdx([/rubrik/]),
     nama: findIdx([/^nama/, /nasabah/]),
@@ -4991,20 +5354,19 @@ function populateColumnMapperDropdowns() {
     ['map-checklist', 'checklist']
   ];
 
-  const sourceHeaders = state.importedSheetHeaders.length > 0 ? state.importedSheetHeaders : state.rawHeaders;
   const optionsHtml = `<option value="-1">-- Tidak Ada --</option>` +
-    sourceHeaders.map((h, i) => `<option value="${i}">${escapeHtml(h)}</option>`).join('');
+    state.importedSheetHeaders.map((h, i) => `<option value="${i}">${escapeHtml(h)}</option>`).join('');
 
   mapFields.forEach(([elId, key]) => {
     const el = document.getElementById(elId);
     if (!el) return;
     el.innerHTML = optionsHtml;
-    el.value = String(state.mapping[key] ?? -1);
+    el.value = String(state.importMapping[key] ?? -1);
   });
 }
 
 function applyColumnMapping() {
-  state.mapping = {
+  state.importMapping = {
     noSbg: parseInt(document.getElementById('map-no-sbg').value, 10),
     rubrik: parseInt(document.getElementById('map-rubrik').value, 10),
     nama: parseInt(document.getElementById('map-nama').value, 10),
@@ -5022,7 +5384,7 @@ function applyColumnMapping() {
   };
 
   if (state.importedSheetHeaders.length > 0 && state.importedSheetRows.length > 0) {
-    state.converter.rows = mapSheetRowsToConverterRows(state.importedSheetHeaders, state.importedSheetRows, state.mapping);
+    state.converter.rows = mapSheetRowsToConverterRows(state.importedSheetHeaders, state.importedSheetRows, state.importMapping);
     applyConverterProductDetection(state.converter.fileNames);
     scheduleSaveWorkspace(['converter']);
   }
@@ -5164,7 +5526,8 @@ function selectPreset(presetKey, overwriteEditor = true) {
   if (overwriteEditor) {
     document.getElementById('template-editor').value = cfg.template;
   }
-  if (cfg.hasBatasAkhir) {
+  // "Semua +N hari" adalah pilihan petugas: tidak diganti saat berpindah produk
+  if (cfg.hasBatasAkhir && document.getElementById('setting-batas-mode').value !== 'plus_days') {
     document.getElementById('setting-batas-days').value = cfg.defaultBatasDays;
   }
 
@@ -5261,7 +5624,7 @@ function recomputeAndRender() {
   const presetCfg = PRESET_CONFIGS[state.activePreset] || PRESET_CONFIGS.kca;
   const cabang = document.getElementById('input-cabang')?.value.trim() || 'Pegadaian';
   const templateStr = document.getElementById('template-editor')?.value || presetCfg.template;
-  const sapaan = getAutoSapaan();
+  const sapaan = usedSapaan = getAutoSapaan();
   const templateCutoff = document.getElementById('template-editor-cutoff')?.value.trim() || DEFAULT_TEMPLATE_CUTOFF;
   reminderDayKey = isoDay(new Date());
   perbaikanSeen.clear();
@@ -5407,7 +5770,7 @@ function recomputeAndRender() {
     } else {
       batasAkhirStr = grp.batasFileFormatted || addDaysToDateStr(grp.jtFormatted, batasDays);
     }
-    // Tabungan Emas tidak memakai batas akhir pembayaran
+    // Produk tanpa batas akhir pembayaran online
     if (grp.productKey && PRESET_CONFIGS[grp.productKey] && !PRESET_CONFIGS[grp.productKey].hasBatasAkhir) {
       batasAkhirStr = '';
     }
@@ -5431,18 +5794,25 @@ function recomputeAndRender() {
       ? PRESET_CONFIGS[grp.productKey].template
       : templateStr;
 
-    const finalMessage = effectiveTemplate
+    // Batas bayar online sudah lewat: kalimatnya diganti ajakan datang ke unit
+    const batasDate = parseFlexibleDate(batasAkhirStr);
+    const onlineClosed = !isSecondReminder && batasDate && dayDiff(todayMidnightDate(), batasDate) > 0;
+    const messageTemplate = onlineClosed
+      ? effectiveTemplate.replace(/([ \t]*)[^.,\n]*\{BatasAkhir\}\*?/gi, '$1Pembayaran online sudah ditutup. Silakan datang ke *{Unit}*')
+      : effectiveTemplate;
+
+    const finalMessage = messageTemplate
       .replace(/\{Sapaan\}/gi, sapaan)
-      .replace(/\{Nama\}/gi, grp.nama)
-      .replace(/\{Unit\}/gi, cabang)
+      .replace(/\{Nama\}/gi, () => grp.nama)
+      .replace(/\{Unit\}/gi, () => cabang)
       .replace(/\{Produk\}/gi, groupCustomerProductText(grp, grpPresetCfg.productText))
       .replace(/\{StatusJT\}/gi, statusJtText)
-      .replace(/\{JatuhTempo\}/gi, grp.jtLongFormatted || grp.jtFormatted || '-')
+      .replace(/\{JatuhTempo\}/gi, () => grp.jtLongFormatted || grp.jtFormatted || '-')
       .replace(/\{InfoBayar\}/gi, () => buildInfoBayar(grp))
       .replace(/\{SetelahCutOff\}(\n\n)?/gi, (m, gap) => { const t = buildSetelahCutOff(grp, cabang); return t ? t + (gap || '') : ''; })
       .replace(/\{CutOff\}/gi, grp.cutOff ? formatCutOffText(lastOpenDay(grp.cutOff)) : '-')
-      .replace(/\{BatasAkhir\}/gi, batasAkhirStr || '-')
-      .replace(/\{DaftarKredit\}/gi, daftarKreditStr);
+      .replace(/\{BatasAkhir\}/gi, () => batasAkhirStr || '-')
+      .replace(/\{DaftarKredit\}/gi, () => daftarKreditStr);
 
     grp.message = finalMessage;
     grp.waUrl = grp.isValidMobile
@@ -5606,6 +5976,7 @@ function nasabahRowHtml(g) {
     notes.push(['', `Jatuh tempo ${g.jtDate ? `${g.jtDate.getDate()} ${(BULAN_ID[g.jtDate.getMonth()] || '').slice(0, 3)}` : '-'}`]);
     if (p1) notes.push(['pc', `Diingatkan ${p1}`]);
   }
+  if (!g.jtDate && isBadDate(g.jtFormatted)) notes.push(['soal', `Tanggal jatuh tempo belum benar: ${g.jtFormatted}`]);
   if (g.perbaikanNote) notes.push([g.perbaikanNote.tone === 'warn' ? 'soal' : 'baik', g.perbaikanNote.text]);
   g.phoneWarnings.forEach(w => notes.push(['', w]));
 
@@ -5766,7 +6137,8 @@ function toggleSecondPhone(key, useSecond) {
 }
 
 function updateRowBatasAkhir(key, newVal) {
-  state.batasOverrideMap[key] = newVal.trim();
+  if (isBadDate(newVal)) showToast('Tanggal belum benar, batas bayar tidak diubah. Contoh: 25-12-2026.', 'warning');
+  else state.batasOverrideMap[key] = newVal.trim();
   state.selectedGroupKey = key;
   recomputeAndRender();
   scheduleSaveWorkspace(['main']);
@@ -5870,7 +6242,10 @@ function handlePreviewSendClick(e) {
 }
 
 function handleRowSendClick(e, key) {
+  refreshReminderDay(); // sapaan dan tanggal di pesan mengikuti saat tombol ditekan
   const grp = state.groupedItems.find(g => g.key === key);
+  const link = e.target.closest('a');
+  if (link && grp && grp.isValidMobile) link.href = grp.waUrl;
   if (isDemoGroup(grp)) {
     // Data contoh: jangan buka WhatsApp ke nomor fiktif, cukup simulasikan checklist
     e.preventDefault();

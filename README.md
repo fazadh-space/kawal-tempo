@@ -12,11 +12,11 @@ Aplikasi web progresif (PWA) untuk petugas unit Pegadaian: mengubah laporan jatu
 
 **Data laporan**
 - Ekstraksi laporan PDF Pegadaian (`RPT_rptDaftarJatuhTempo_*.pdf`) berdasarkan koordinat teks; bisa beberapa file sekaligus
-- Impor file Excel/CSV dengan pemetaan kolom otomatis
+- Impor file Excel/CSV dengan pemetaan kolom otomatis. Semua lembar yang berisi daftar nasabah dibaca (misalnya template 3 produk), tanggal CSV dibaca hari-bulan-tahun, dan tanggal yang salah ditandai untuk dibetulkan
 - 3 jenis produk: **Gadai KCA**, **Gadai Fleksi**, **Gadai Tabungan Emas**, dikenali **otomatis** dari kode produk di No. Surat (`01` = KCA, `12` = Fleksi, `32` = Tabungan Emas) dan boleh dicampur dalam satu unggahan. Jika No. Surat tidak memuat kode produk, aplikasi memakai nama file (mis. `…Flexy…`, `…Emas…`), lalu Gadai KCA sebagai anggapan awal
 - Setelah file dibaca tampil ringkasan "N surat siap dijadikan pesan" (jumlah per produk dan uang pinjaman) dengan satu tombol **Lanjut kirim pesan**
 - **Tambah file** menggabungkan laporan PDF lain di hari yang sama; surat yang sama tidak dihitung dua kali
-- Batas akhir pembayaran dihitung **otomatis per produk** (KCA dan Fleksi H-3 sebelum cut off, Tabungan Emas tanpa batas akhir pembayaran online; bila tanggal kredit tidak ada: KCA +3 hari, Fleksi +15 hari) dan bisa diubah per baris lewat **Tampilkan semua kolom**
+- Batas akhir pembayaran dihitung **otomatis per produk** (KCA, Fleksi, dan Tabungan Emas H-3 sebelum cut off; bila tanggal kredit tidak ada: KCA dan Tabungan Emas +3 hari, Fleksi +15 hari) dan bisa diubah per baris lewat **Tampilkan semua kolom**
 - **Atur kolom** muncul otomatis saat data Excel/CSV dimuat, untuk membetulkan kolom yang salah terbaca
 - Ekspor data campuran diberi nama `Data_Jatuh_Tempo_CAMPURAN_<tanggal>`
 - Tabel **Isi laporan** yang bisa diubah langsung (di HP: ketuk nasabahnya), ekspor ke CSV / Excel
@@ -92,11 +92,13 @@ Nomor dicek otomatis saat data dimuat. Nomor yang bermasalah masuk kategori **No
 - Data nasabah tersimpan di **IndexedDB browser perangkat yang dipakai**, tanpa enkripsi. Gunakan **Kosongkan daftar** (tombol titik tiga di Kirim pesan) setelah selesai, terutama di komputer/HP bersama.
 - Menu **Keamanan Data** (footer) berisi:
   - **Hapus otomatis data nasabah** bila aplikasi tidak dibuka selama **7, 15, atau 30 hari** (bawaan 30 hari; bisa dinonaktifkan).
+  - **Hapus nasabah yang lewat cut off**: surat yang cut off-nya sudah lewat **1, 3, atau 7 hari** dihapus otomatis saat aplikasi dibuka (bawaan 7 hari; bisa dinonaktifkan; pada pemakaian pertama belum menghapus), atau langsung lewat **Hapus** di menu Keamanan Data. Nasabah lain tetap ada. Hapus otomatis menunggu `info.json` terbaru terbaca, supaya pengunduran cut off dari pusat ikut dihitung, dan tidak berjalan saat offline.
   - **Ingatkan kosongkan data**: setelah semua pesan nasabah (selain data contoh) terkirim, muncul tawaran **Ekspor laporan & kosongkan**.
   - Tombol **Hapus data nasabah sekarang** (klik dua kali untuk konfirmasi).
   - Yang dihapus: data di Data laporan dan Kirim pesan serta checklist. Template pesan, nama unit, pengaturan, dan tanda **Tidak ada WA** tetap tersimpan.
+- **Beberapa tab sekaligus**: tanda kirim dan data yang dihapus langsung sama di semua tab yang terbuka. Perubahan disimpan begitu tombol ditekan.
 - **Content-Security-Policy** (tag `<meta>` di `index.html`): browser hanya menjalankan skrip dari aplikasi ini sendiri dan menolak mengirim data ke server lain. Karena itu tidak ada lagi `onclick="…"` atau `<script>` di dalam HTML; tombol memakai atribut `data-onclick` / `data-onchange` / `data-oninput` yang dibaca `assets/js/app.js` (tanpa `eval`).
-- Daftar nomor bertanda **Tidak ada WA** (hanya nomor dan tanggal ditandai, tanpa nama) disimpan terpisah dan tidak ikut terhapus oleh **Kosongkan Daftar**. Untuk menghapusnya, hapus data situs di pengaturan browser.
+- Daftar nomor bertanda **Tidak ada WA** (hanya nomor dan tanggal ditandai, tanpa nama) disimpan terpisah dan tidak ikut terhapus oleh **Kosongkan Daftar**. Hapus lewat baris **Nomor tanpa WA** di menu **Keamanan Data**.
 - Pesan WhatsApp dikirim oleh pengguna sendiri lewat aplikasi WhatsApp (`wa.me`); aplikasi ini tidak mengirim pesan otomatis.
 - **Catatan Perbaikan Data** disimpan di perangkat dengan data seperlunya saja: nama, No. Surat, produk, tanggal jatuh tempo, nomor lama, alasan, nomor baru, dan status Passion. Alamat, uang pinjaman/taksiran/sewa modal, barang jaminan, dan isi pesan **tidak** disimpan. Catatan terhapus otomatis **30 hari** setelah diperbarui di Passion, atau **90 hari** bila belum; bisa juga dihapus semua dari menu **Keamanan Data**. Catatan tidak ikut terhapus oleh *Hapus data nasabah sekarang*.
 - **Riwayat kirim** hanya menyimpan No. Surat, tanggal jatuh tempo, waktu kirim, dan tanggal cut off, tanpa nama, nomor HP, atau isi pesan. Terhapus otomatis setelah cut off, atau 60 hari setelah jatuh tempo bila tanggal cut off belum diketahui. Tidak ikut terhapus oleh *Kosongkan Daftar*; bisa dihapus dari menu **Keamanan Data**.
@@ -188,7 +190,7 @@ npm install
 npm run build:css
 ```
 
-Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.03.01">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
+Lalu di `index.html` naikkan `?v=` pada `<link rel="stylesheet" href="./assets/css/app.css?v=2.04.00">`, samakan di `CORE_ASSETS` pada `sw.js`, dan naikkan `APP_VERSION`. Tailwind memindai `index.html` dan `assets/js/app.js`.
 
 > **Content-Security-Policy:** jangan menambah `onclick="…"`, `<script>` di dalam HTML, atau skrip/CSS dari situs lain, karena akan diblokir browser. Pakai `data-onclick="namaFungsi('teks', this.dataset.key)"` (fungsi harus berupa `function` biasa di `app.js`) atau `addEventListener`.
 

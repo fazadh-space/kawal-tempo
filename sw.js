@@ -1,10 +1,12 @@
 /* Service Worker - Kawal Tempo */
-const APP_VERSION = '2.03.01'; // besar.fitur.perbaikan
+const APP_VERSION = '2.04.00'; // besar.fitur.perbaikan
 const CACHE_NAME = 'pegadaian-wa-pwa-v' + APP_VERSION;
 // Ditampilkan di tombol "Apa yang baru?" pada spanduk pembaruan. Perbarui setiap rilis.
 const WHATS_NEW = [
-  'Tur panduan diperbarui: lonceng, nasabah akan cut off, dan cara membetulkan nomor yang salah',
-  'Buka lagi kapan saja lewat tombol Panduan di kanan atas'
+  'Data nasabah terhapus otomatis 7 hari setelah cut off, bisa diubah di Keamanan Data. Saat pertama dibuka belum ada yang dihapus',
+  'Pesan Tabungan Emas menyebut batas akhir pembayaran online, 3 hari sebelum cut off',
+  'Panel Keamanan Data lebih ringkas',
+  'Perbaikan: file Excel dan CSV terbaca benar, tanggal salah ditandai, dan tanda terkirim sama di semua tab'
 ];
 const CORE_ASSETS = [
   './',
@@ -15,8 +17,8 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-192.png',
   './icon-maskable-512.png',
-  './assets/css/app.css?v=2.03.01',
-  './assets/js/app.js?v=2.03.01',
+  './assets/css/app.css?v=2.04.00',
+  './assets/js/app.js?v=2.04.00',
   './assets/fonts/plus-jakarta-sans-latin-400-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-500-normal.woff2',
   './assets/fonts/plus-jakarta-sans-latin-600-normal.woff2',
@@ -105,7 +107,10 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResp;
         })
-        .catch(() => caches.match('./info.json').then((r) => r || Response.error()))
+        // Salinan diberi tanda, supaya aplikasi tidak menghapus data memakai jadwal yang mungkin sudah berubah
+        .catch(() => caches.match('./info.json').then((r) => (r
+          ? r.text().then((t) => new Response(t, { headers: { 'Content-Type': 'application/json', 'X-Salinan': '1' } }))
+          : Response.error())))
     );
     return;
   }
